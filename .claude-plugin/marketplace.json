@@ -1060,6 +1060,36 @@
         "linkedin"
       ],
       "strict": false
+    },
+    {
+      "name": "video-2d-joint-angles",
+      "description": "Exports exploratory two-dimensional joint angles (shoulder, elbow, hip, knee, wrist, ankle) from a local video to CSV using MediaPipe Pose. Free, offline, no account. Educational and exploratory only, not clinical; 2D angles carry perspective error.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Dariusz Mosler (Biokineticum)",
+        "url": "https://github.com/biokineticum"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/biokineticum/biomechanics-lab-skills.git",
+        "path": "plugins/video-2d-joint-angles",
+        "ref": "main",
+        "sha": "bcd971c748004d15af7ac66e9f530a96daab1232"
+      },
+      "category": "analysis",
+      "homepage": "https://biokineticum.com",
+      "repository": "https://github.com/biokineticum/biomechanics-lab-skills",
+      "license": "MIT",
+      "keywords": [
+        "biomechanics",
+        "joint-angles",
+        "pose-estimation",
+        "mediapipe",
+        "video",
+        "csv",
+        "education"
+      ],
+      "strict": false
     }
   ]
 }
