@@ -812,7 +812,7 @@
     {
       "name": "hermes-blind",
       "description": "Recover the original goal of a long Claude Code or Codex session with a local, inspectable recovery anchor.",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "author": {
         "name": "Hermes Labs",
         "url": "https://hermes-labs.ai"
@@ -821,13 +821,13 @@
         "source": "git-subdir",
         "url": "https://github.com/hermes-labs-ai/hermes-blind.git",
         "path": "claude-plugin",
-        "ref": "v0.3.0",
-        "sha": "61c00db195ee223635f0b1f1a94d5704073297d9"
+        "ref": "main",
+        "sha": "259e3a0e71a1d9db314da72ce4d441c7e063d0b4"
       },
       "category": "development",
-      "homepage": "https://hermes-labs.ai/open-source",
+      "homepage": "https://hermes-labs.ai/hermes-blind",
       "repository": "https://github.com/hermes-labs-ai/hermes-blind",
-      "license": "MIT",
+      "license": "Apache-2.0",
       "keywords": [
         "claude-code",
         "codex",
@@ -850,7 +850,7 @@
         "url": "https://github.com/sdvsignal/kit-plugins.git",
         "path": "plugins/kit-ship-check",
         "ref": "main",
-        "sha": "aec73e32471fd075b637a9be8ab5090047cadf75"
+        "sha": "3619fda24c1ff6c70415f89b32d6fc98a383b597"
       },
       "category": "testing",
       "homepage": "https://github.com/sdvsignal/kit-plugins",
@@ -880,7 +880,7 @@
         "url": "https://github.com/sdvsignal/kit-plugins.git",
         "path": "plugins/kit-explain-diff",
         "ref": "main",
-        "sha": "aec73e32471fd075b637a9be8ab5090047cadf75"
+        "sha": "3619fda24c1ff6c70415f89b32d6fc98a383b597"
       },
       "category": "git",
       "homepage": "https://github.com/sdvsignal/kit-plugins",
@@ -909,7 +909,7 @@
         "url": "https://github.com/sdvsignal/kit-plugins.git",
         "path": "plugins/kit-storekit-check",
         "ref": "main",
-        "sha": "aec73e32471fd075b637a9be8ab5090047cadf75"
+        "sha": "3619fda24c1ff6c70415f89b32d6fc98a383b597"
       },
       "category": "testing",
       "homepage": "https://github.com/sdvsignal/kit-plugins",
@@ -993,7 +993,7 @@
         "url": "https://github.com/Balance0014/claude-code-claim-check.git",
         "path": ".",
         "ref": "main",
-        "sha": "bea34c371d4122d2885e74af0dd84ef02fbefc4a"
+        "sha": "7badd6a7882440785ba0c12974361592448940f7"
       },
       "category": "testing",
       "homepage": "https://github.com/Balance0014/claude-code-claim-check",
@@ -1075,7 +1075,7 @@
         "url": "https://github.com/biokineticum/biomechanics-lab-skills.git",
         "path": "plugins/video-2d-joint-angles",
         "ref": "main",
-        "sha": "bcd971c748004d15af7ac66e9f530a96daab1232"
+        "sha": "961a0a56d14be53c998a1f470eb9ac94621167b5"
       },
       "category": "analysis",
       "homepage": "https://biokineticum.com",
