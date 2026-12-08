@@ -1062,6 +1062,7 @@
       "strict": false
     },
     {
+
       "name": "video-2d-joint-angles",
       "description": "Exports exploratory two-dimensional joint angles (shoulder, elbow, hip, knee, wrist, ankle) from a local video to CSV using MediaPipe Pose. Free, offline, no account. Educational and exploratory only, not clinical; 2D angles carry perspective error.",
       "version": "1.0.0",
@@ -1089,6 +1090,148 @@
         "csv",
         "education"
       ],
+      "strict": false
+    },
+    {
+      "name": "writing-editor",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/dougkeiller/writing-editor.git",
+        "path": "plugin",
+        "ref": "main",
+        "sha": "6092aaf82163b3f020d3f37a5b2b5bcca74f5b8c"
+      },
+      "description": "An edit-only writing editor: diagrams your draft as a Minto pyramid, checks BLUF and the argument, asks questions and proposes tracked edits. It never writes a new draft.",
+      "version": "0.1.0",
+      "author": {
+        "name": "Doug Keiller",
+        "url": "https://github.com/dougkeiller"
+      },
+      "repository": "https://github.com/dougkeiller/writing-editor",
+      "license": "MIT",
+      "keywords": [
+        "writing",
+        "editing",
+        "minto",
+        "bluf",
+        "critical-thinking"
+      ],
+      "category": "documentation",
+      "strict": false
+    },
+    {
+      "name": "reasoning-toolkit",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/dougkeiller/reasoning-toolkit.git",
+        "path": "plugin",
+        "ref": "main",
+        "sha": "06013fd5ab422a4bf2fd4bfa8358a30e0478ad12"
+      },
+      "description": "Eight structured reasoning methods that force rigour rather than describe it: independent-subagent perspectives, solver-backed logic, and real sensitivity analysis.",
+      "version": "0.3.2",
+      "author": {
+        "name": "Doug Keiller",
+        "url": "https://github.com/dougkeiller"
+      },
+      "repository": "https://github.com/dougkeiller/reasoning-toolkit",
+      "license": "MIT",
+      "keywords": [
+        "reasoning",
+        "decision-making",
+        "pre-mortem",
+        "post-mortem",
+        "critical-thinking"
+      ],
+      "category": "analysis",
+      "strict": false
+    },
+    {
+      "name": "research-toolkit",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/dougkeiller/research-toolkit.git",
+        "path": "plugin",
+        "ref": "main",
+        "sha": "cc4c1c4f3f2b9d9f14a0cd7323e9a2a44a75a496"
+      },
+      "description": "One research plugin, Exa-first: a single entry point that picks one of six modes (Lookup, Sweep, Verify, Enumerate, Deep, Watch), enforces the human stops between the long-list, the scored cut and verification, and writes a dated note. Carries the whole Exa surface plus a source map for everything else.",
+      "version": "1.4.4",
+      "author": {
+        "name": "Doug Keiller",
+        "url": "https://github.com/dougkeiller"
+      },
+      "repository": "https://github.com/dougkeiller/research-toolkit",
+      "license": "MIT",
+      "keywords": [
+        "research",
+        "exa",
+        "search",
+        "monitors",
+        "deep-search",
+        "agent",
+        "citations",
+        "long-list"
+      ],
+      "category": "analysis",
+      "strict": false
+    },
+    {
+      "name": "gtm-strategy",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/dougkeiller/gtm-strategy.git",
+        "path": "plugin",
+        "ref": "main",
+        "sha": "6feb2c877d3aa6bbe16e529b3af0dd15bc96a2ae"
+      },
+      "description": "Evidence-graded go-to-market strategy for early-stage B2B companies: four parallel research agents, a synthetic buyer-panel pretest and a synthesis with built-in review.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Doug Keiller",
+        "url": "https://github.com/dougkeiller"
+      },
+      "repository": "https://github.com/dougkeiller/gtm-strategy",
+      "license": "MIT",
+      "keywords": [
+        "go-to-market",
+        "gtm",
+        "strategy",
+        "positioning",
+        "pricing",
+        "b2b",
+        "startups",
+        "agents"
+      ],
+      "category": "analysis",
+      "strict": false
+    },
+    {
+      "name": "self-moa",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/dougkeiller/self-moa.git",
+        "path": "plugin",
+        "ref": "main",
+        "sha": "3fb1f42dda097db46295119584845ea2d3817fc1"
+      },
+      "description": "Mixture of agents with Claude only: three independent Claude drafts in parallel, combined by Claude into one answer showing agreement and disagreement. Blind-tested against a mixed-provider panel.",
+      "version": "0.1.0",
+      "author": {
+        "name": "Doug Keiller",
+        "url": "https://github.com/dougkeiller"
+      },
+      "repository": "https://github.com/dougkeiller/self-moa",
+      "license": "MIT",
+      "keywords": [
+        "mixture-of-agents",
+        "moa",
+        "self-moa",
+        "critical-thinking",
+        "review"
+      ],
+      "category": "ai",
+
       "strict": false
     }
   ]
