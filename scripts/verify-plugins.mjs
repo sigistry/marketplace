@@ -48,6 +48,15 @@ function frontmatter(md) {
       }
       val = block.join(' ').trim();
     }
+    // Block sequence (`tools:` followed by `- item` lines): normalize to the
+    // flow form `["a", "b"]` so list-valued keys read the same either way.
+    if (val === '' && i + 1 < lines.length && /^\s*-\s/.test(lines[i + 1])) {
+      const items = [];
+      while (i + 1 < lines.length && /^\s*-\s/.test(lines[i + 1])) {
+        items.push(lines[++i].replace(/^\s*-\s+/, '').trim().replace(/^["']|["']$/g, ''));
+      }
+      val = `[${items.map((t) => `"${t}"`).join(', ')}]`;
+    }
     out[key] = val;
   }
   return out;
@@ -337,10 +346,17 @@ function checkSkillStructure(pluginDir) {
     const sk = path.join(s.dir, 'SKILL.md');
     const fm = frontmatter(read(sk));
     if (!fm?.name || !fm?.description) problems.push(`${label}: SKILL.md missing name/description frontmatter`);
-    // Reference files mentioned in the skill must exist.
-    const refs = read(sk).match(/references\/[A-Za-z0-9._-]+\.md/g) ?? [];
+    // Reference files mentioned in the skill must exist. A
+    // `${CLAUDE_PLUGIN_ROOT}/references/...` path resolves against the plugin
+    // root; a bare `references/...` path resolves against the skill folder.
+    const refs = read(sk).match(/(?:\$\{CLAUDE_PLUGIN_ROOT\}\/)?references\/[A-Za-z0-9._-]+\.md/g) ?? [];
+    const prefixed = new Set(refs.filter((r) => r.startsWith('${CLAUDE_PLUGIN_ROOT}/')));
     for (const r of new Set(refs)) {
-      if (!exists(path.join(s.dir, r))) problems.push(`${label}: referenced ${r} missing`);
+      // A bare mention that repeats a path the skill already gave in full is
+      // shorthand for that full path, not a separate skill-local file.
+      const rootRel = r.startsWith('${CLAUDE_PLUGIN_ROOT}/') || prefixed.has('${CLAUDE_PLUGIN_ROOT}/' + r);
+      const rel = r.replace('${CLAUDE_PLUGIN_ROOT}/', '');
+      if (!exists(path.join(rootRel ? pluginDir : s.dir, rel))) problems.push(`${label}: referenced ${r} missing`);
     }
   }
   return problems.length
@@ -556,7 +572,8 @@ function checkDocs(pluginDir) {
   if (!exists(rd)) return { status: 'fail', detail: 'no README.md' };
   const src = read(rd);
   const problems = [];
-  if (!/\/plugin install /.test(src)) problems.push('README has no install command');
+  // Either the in-session slash command or the CLI form counts.
+  if (!/(?:\/|\bclaude )plugin install /.test(src)) problems.push('README has no install command');
   if (src.length < 500) problems.push('README too thin to document the plugin');
   return problems.length
     ? { status: 'fail', detail: problems.join('; ') }
