@@ -1233,6 +1233,42 @@
       "category": "ai",
 
       "strict": false
+    },
+    {
+      "name": "pqc-readiness",
+      "description": "Post-quantum cryptography readiness: inventory quantum-vulnerable crypto (RSA, ECDSA, ECDH, Ed25519, JWT, committed keys, TLS config) in a repo, test endpoints for hybrid X25519MLKEM768 key exchange, and plan the migration to ML-KEM and ML-DSA.",
+      "version": "0.1.0",
+      "author": {
+        "name": "Sigistry"
+      },
+      "source": "./plugins/pqc-readiness",
+      "category": "auditing",
+      "homepage": "https://sigistry.com/plugin/pqc-readiness",
+      "license": "MIT",
+      "keywords": [
+        "post-quantum",
+        "pqc",
+        "cryptography",
+        "ml-kem",
+        "ml-dsa",
+        "tls",
+        "x25519mlkem768",
+        "crypto-inventory",
+        "nist-ir-8547",
+        "security"
+      ],
+      "strict": true,
+      "commands": [
+        "./commands/pqc-audit.md"
+      ],
+      "agents": [
+        "./agents/crypto-inventory.md"
+      ],
+      "skills": [
+        "./skills/pqc-inventory/SKILL.md",
+        "./skills/pqc-tls-check/SKILL.md",
+        "./skills/pqc-migrate/SKILL.md"
+      ]
     }
   ]
 }
