@@ -17,7 +17,7 @@
   <a href="https://sigistry.com">Website</a> ·
   <a href="https://sigistry.com/skills">Skills Catalog</a> ·
   <a href="https://sigistry.com/verification">Methodology</a> ·
-  <a href="https://sigistry.com/skill-verification">Skill Verification</a> ·
+  <a href="https://sigistry.com/verification/skills">Skill Verification</a> ·
   <a href="https://sigistry.com/claude-plugin-checker">Free Checker</a>
 </p>
 
@@ -25,7 +25,7 @@
 
 Every listing here passes an **eight-check security methodology** before it ships to anyone: manifest integrity, hook safety, agent tool scopes, command hygiene, skill structure, skill safety, no secrets, and documentation. The checks are [open source](scripts/verify-plugins.mjs), the results are [machine-readable](.claude-plugin/verified.json), and CI re-runs everything on every change; a badge can never silently drift from the code it vouches for.
 
-**Skills are first-class.** A `SKILL.md` is text injected straight into an agent's context, which makes it a prompt-injection surface most directories never screen. Sigistry's [skill-safety check](https://sigistry.com/skill-verification) screens for command shadowing, greedy triggers, injection and concealment language, and unsafe scripts. Verified skills are portable: usable in Claude Code, Claude Desktop, and any of the 60+ agents that read the SKILL.md standard. Browse them at [sigistry.com/skills](https://sigistry.com/skills) or copy one straight from its page.
+**Skills are first-class.** A `SKILL.md` is text injected straight into an agent's context, which makes it a prompt-injection surface most directories never screen. Sigistry's [skill-safety check](https://sigistry.com/verification/skills) screens for command shadowing, greedy triggers, injection and concealment language, and unsafe scripts. Verified skills are portable: usable in Claude Code, Claude Desktop, and any of the 60+ agents that read the SKILL.md standard. Browse them at [sigistry.com/skills](https://sigistry.com/skills) or copy one straight from its page.
 
 ## Quick start
 

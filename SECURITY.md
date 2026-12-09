@@ -3,7 +3,7 @@
 Sigistry's whole value is trust: every vendored plugin passes an
 eight-check static verification ([methodology](https://sigistry.com/verification))
 plus human review before it ships, and every skill passes the
-[skill-safety check](https://sigistry.com/skill-verification) covering command
+[skill-safety check](https://sigistry.com/verification/skills) covering command
 shadowing, trigger scope, injection language, and script safety. If you find a
 way that trust can be broken, we want to know about it.
 

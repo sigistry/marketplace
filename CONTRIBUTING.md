@@ -53,7 +53,7 @@ your-plugin-name/
 
 #### If your plugin ships skills
 
-Skills are held to the [skill-safety check](https://sigistry.com/skill-verification), because a SKILL.md is injected into the agent's context when it triggers:
+Skills are held to the [skill-safety check](https://sigistry.com/verification/skills), because a SKILL.md is injected into the agent's context when it triggers:
 
 - **Name**: alphanumeric with hyphens, exactly matching the directory name; must not shadow a built-in Claude Code command or one of your own commands. Lowercase-with-hyphens is the convention we recommend, and mixed case is accepted (Claude Code normalizes case when it matches names)
 - **Description**: an honestly-scoped trigger describing when the skill applies (no "use on every request")
