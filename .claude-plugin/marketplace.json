@@ -822,7 +822,7 @@
         "url": "https://github.com/hermes-labs-ai/hermes-blind.git",
         "path": "claude-plugin",
         "ref": "main",
-        "sha": "259e3a0e71a1d9db314da72ce4d441c7e063d0b4"
+        "sha": "bc51891acfa44568f9d3a15d806839ff2756654e"
       },
       "category": "development",
       "homepage": "https://hermes-labs.ai/hermes-blind",
