@@ -812,7 +812,7 @@
     {
       "name": "hermes-blind",
       "description": "Recover the original goal of a long Claude Code or Codex session with a local, inspectable recovery anchor.",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "author": {
         "name": "Hermes Labs",
         "url": "https://hermes-labs.ai"
@@ -822,7 +822,7 @@
         "url": "https://github.com/hermes-labs-ai/hermes-blind.git",
         "path": "claude-plugin",
         "ref": "main",
-        "sha": "bc51891acfa44568f9d3a15d806839ff2756654e"
+        "sha": "f5225c9d4645e6d51ae90d54667fcaf04646ada6"
       },
       "category": "development",
       "homepage": "https://hermes-labs.ai/hermes-blind",
