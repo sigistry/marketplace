@@ -1284,12 +1284,12 @@
       ]
     },
     "hermes-blind": {
-      "status": "verified",
+      "status": "stale",
       "hosting": "external",
       "repo": "hermes-labs-ai/hermes-blind",
       "commit": "bc51891acfa44568f9d3a15d806839ff2756654e",
       "path": "claude-plugin",
-      "headCommit": "bc51891acfa44568f9d3a15d806839ff2756654e",
+      "headCommit": "f5225c9d4645e6d51ae90d54667fcaf04646ada6",
       "version": "0.4.0",
       "date": "2026-12-11",
       "firstSeen": "2026-09-12",
