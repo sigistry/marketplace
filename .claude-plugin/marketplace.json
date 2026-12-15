@@ -1269,6 +1269,39 @@
         "./skills/pqc-tls-check/SKILL.md",
         "./skills/pqc-migrate/SKILL.md"
       ]
+    },
+    {
+      "name": "health-vietnam",
+      "description": "Evidence-based multilingual health Q&A, 16 browser-private clinical calculators (37 stateless MCP APIs), lab interpretation, WHO Asia-Pacific nutrition planning, and 8-language Southeast Asia health navigation skills connected to Health Vietnam's zero-auth Remote MCP server.",
+      "version": "1.1.0",
+      "author": {
+        "name": "Health Vietnam",
+        "url": "https://healthvietnam.com"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/healthvietnam/healthvietnam.com.git",
+        "path": ".",
+        "ref": "main",
+        "sha": "cb384e8cb3a7a889f04489cb3bb5f943768b107b"
+      },
+      "category": "education",
+      "homepage": "https://healthvietnam.com/en/tools",
+      "repository": "https://github.com/healthvietnam/healthvietnam.com",
+      "license": "CC-BY-4.0",
+      "keywords": [
+        "health",
+        "medical-qa",
+        "clinical-calculators",
+        "lab-results",
+        "nutrition",
+        "who-asia-pacific",
+        "multilingual",
+        "vietnam",
+        "southeast-asia",
+        "mcp"
+      ],
+      "strict": false
     }
   ]
 }
