@@ -1269,6 +1269,29 @@
         "./skills/pqc-tls-check/SKILL.md",
         "./skills/pqc-migrate/SKILL.md"
       ]
+    },
+    {
+      "name": "first-visit-qa",
+      "version": "0.1.0",
+      "description": "Check what a signed-out visitor sees at the exact URL shared in a web demo, release note, or review handoff.",
+      "author": {
+        "name": "Zuch Huang",
+        "url": "https://github.com/laotoutou"
+      },
+      "repository": "https://github.com/sigistry/marketplace/tree/main/plugins/first-visit-qa",
+      "license": "MIT",
+      "source": "./plugins/first-visit-qa",
+      "category": "productivity",
+      "keywords": [
+        "qa",
+        "browser",
+        "first-visit",
+        "testing"
+      ],
+      "strict": true,
+      "skills": [
+        "./skills/check/SKILL.md"
+      ]
     }
   ]
 }
