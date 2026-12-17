@@ -812,7 +812,7 @@
     {
       "name": "hermes-blind",
       "description": "Recover the original goal of a long Claude Code or Codex session with a local, inspectable recovery anchor.",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "author": {
         "name": "Hermes Labs",
         "url": "https://hermes-labs.ai"
@@ -822,7 +822,7 @@
         "url": "https://github.com/hermes-labs-ai/hermes-blind.git",
         "path": "claude-plugin",
         "ref": "main",
-        "sha": "bc51891acfa44568f9d3a15d806839ff2756654e"
+        "sha": "f5225c9d4645e6d51ae90d54667fcaf04646ada6"
       },
       "category": "development",
       "homepage": "https://hermes-labs.ai/hermes-blind",
@@ -1269,6 +1269,60 @@
         "./skills/pqc-tls-check/SKILL.md",
         "./skills/pqc-migrate/SKILL.md"
       ]
+    },
+    {
+      "name": "rule-audit",
+      "description": "Check a system prompt for conflicting instructions and ambiguous priorities with the local rule-audit CLI.",
+      "version": "0.5.0",
+      "author": {
+        "name": "Hermes Labs",
+        "url": "https://github.com/hermes-labs-ai"
+      },
+      "source": {
+        "source": "url",
+        "url": "https://github.com/roli-lpci/rule-audit.git",
+        "ref": "main",
+        "sha": "d8ffabf0b185dbaa23c855343ad6f226cc575e71"
+      },
+      "category": "auditing",
+      "homepage": "https://github.com/roli-lpci/rule-audit",
+      "repository": "https://github.com/roli-lpci/rule-audit",
+      "license": "Apache-2.0",
+      "keywords": [
+        "prompt-engineering",
+        "ai-safety",
+        "static-analysis",
+        "system-prompt",
+        "audit",
+        "developer-tools"
+      ],
+      "strict": false
+    },
+    {
+      "name": "intent-verify",
+      "description": "Map acceptance criteria in a Markdown spec to matching words in source and tests with the local intent-verify CLI.",
+      "version": "0.2.1",
+      "author": {
+        "name": "Rolando Bosch",
+        "url": "https://github.com/hermes-labs-ai"
+      },
+      "source": {
+        "source": "url",
+        "url": "https://github.com/roli-lpci/intent-verify.git",
+        "ref": "main",
+        "sha": "77ae2e69e300665be4b99a0e38414aeeccf5c055"
+      },
+      "category": "analysis",
+      "homepage": "https://github.com/roli-lpci/intent-verify",
+      "repository": "https://github.com/roli-lpci/intent-verify",
+      "license": "Apache-2.0",
+      "keywords": [
+        "spec-drift",
+        "acceptance-criteria",
+        "coverage",
+        "developer-tools"
+      ],
+      "strict": false
     }
   ]
 }
