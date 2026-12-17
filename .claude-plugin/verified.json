@@ -1825,12 +1825,12 @@
       ]
     },
     "video-2d-joint-angles": {
-      "status": "verified",
+      "status": "stale",
       "hosting": "external",
       "repo": "biokineticum/biomechanics-lab-skills",
       "commit": "961a0a56d14be53c998a1f470eb9ac94621167b5",
       "path": "plugins/video-2d-joint-angles",
-      "headCommit": "961a0a56d14be53c998a1f470eb9ac94621167b5",
+      "headCommit": "4adb47b3ce7b268bf138829b5f90b6d411e478db",
       "version": "1.0.0",
       "date": "2026-12-09",
       "firstSeen": "2026-12-06",
