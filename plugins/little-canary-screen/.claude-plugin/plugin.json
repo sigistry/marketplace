@@ -1,0 +1,11 @@
+{
+  "name": "little-canary-screen",
+  "version": "0.1.0",
+  "description": "Check a local text sample for structural prompt injection signals with Little Canary. Runs offline and reports reasons without echoing the sample.",
+  "author": {
+    "name": "Hermes Labs",
+    "url": "https://github.com/hermes-labs-ai"
+  },
+  "repository": "https://github.com/hermes-labs-ai/little-canary",
+  "license": "Apache-2.0"
+}
