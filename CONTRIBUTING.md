@@ -6,6 +6,10 @@ Listing is consent-first and free. You can request delisting of your own work at
 
 ## How to Submit a Plugin
 
+**The quick way: [sigistry.com/submit](https://sigistry.com/submit).** Paste your public GitHub repository. The page runs the checks in your browser, then opens a pull request that adds one ready-made file, `submissions/<your-plugin-name>.json`, pinned to the commit it checked. You get the **Verified at commit** tier described below, and you do not need to clone anything or regenerate any files.
+
+The rest of this section is the manual route. Use it if your plugin is not on GitHub, if you want it vendored into this repository, or if you prefer to write the entry yourself.
+
 ### Listed vs. Verified
 
 The registry has three tiers:
@@ -29,7 +33,7 @@ node scripts/generate-skills-index.mjs    # -> .claude-plugin/skills.json
 
 Prefer the browser? The [free checker](https://sigistry.com/claude-plugin-checker) runs the same eight checks against any public repository without uploading anything.
 
-CI (`.github/workflows/verify.yml`) fails any PR where a plugin fails a check or where `.claude-plugin/verified.json` is stale, so the badge can never drift from the code.
+Regenerating is optional on a pull request: CI (`.github/workflows/verify.yml`) fails any PR where a plugin fails a check, and updates `verified.json` and `skills.json` itself after the merge.
 
 ### 1. Prepare Your Plugin
 
@@ -229,7 +233,7 @@ git push origin add-your-plugin-name
 
 1. Go to your fork on GitHub
 2. Click "Pull Request"
-3. Select the "Plugin Submission" template
+3. Add `?template=plugin_submission.md` to the end of the page URL to load the submission template
 4. Fill out all sections of the template:
    - Plugin name and description
    - Link to your plugin repository
@@ -245,7 +249,7 @@ After submission:
    - Plugin repository accessibility
    - Plugin structure and metadata
    - marketplace.json syntax
-   - For pinned (Verified at commit) and vendored (Verified) submissions: the full eight-check verification methodology, run against a clone of the pinned `sha` or the vendored code, including a stale-`verified.json` gate
+   - For pinned (Verified at commit) and vendored (Verified) submissions: the full eight-check verification methodology, run against a clone of the pinned `sha` or the vendored code
 2. **Manual Review** - We'll review your plugin for:
    - Code quality and security
    - Functionality and usefulness

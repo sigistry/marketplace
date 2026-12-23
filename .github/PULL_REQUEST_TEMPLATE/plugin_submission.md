@@ -50,7 +50,7 @@ See [CONTRIBUTING.md](https://github.com/Sigistry/marketplace/blob/main/CONTRIBU
 - [ ] Dependencies on external paid services are clearly documented
 - [ ] Open source license included (MIT, Apache 2.0, or similar)
 - [ ] For Verified tier: `node scripts/verify-plugins.mjs path/to/your-plugin`
-      passes locally and the regenerated `verified.json` is committed
+      passes locally
 
 ## Testing
 

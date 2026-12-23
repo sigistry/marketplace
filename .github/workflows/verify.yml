@@ -1,9 +1,11 @@
 name: Verify Plugins
 
 # Runs the Sigistry verification methodology (scripts/verify-plugins.mjs)
-# against every hosted plugin. Fails the build if any plugin fails a check or
-# if the committed .claude-plugin/verified.json (the source of truth for the
-# sigistry.com/badge/<id>.svg badges) is stale.
+# against every plugin, including pending submissions/. Any failed check fails
+# the build. Authors do not need to regenerate the derived files: after a merge
+# to main, the sync job folds submissions into marketplace.json and updates
+# verified.json (the source of truth for the sigistry.com/badge/<id>.svg
+# badges) and skills.json.
 # Methodology: https://sigistry.com/verification
 
 on:
@@ -11,12 +13,16 @@ on:
   pull_request:
     paths:
       - 'plugins/**'
+      - 'submissions/**'
       - '.claude-plugin/**'
-      - 'scripts/verify-plugins.mjs'
+      - 'scripts/**'
       - '.github/workflows/verify.yml'
   push:
     branches:
       - main
+
+permissions:
+  contents: read
 
 jobs:
   verify:
@@ -31,5 +37,43 @@ jobs:
         with:
           node-version: 22
 
-      - name: Run verification (CI mode)
-        run: node scripts/verify-plugins.mjs --ci
+      - name: Run verification
+        run: node scripts/verify-plugins.mjs --pr
+
+  sync:
+    # Only for code already on main, and only once every check has passed.
+    if: github.event_name == 'push'
+    needs: verify
+    runs-on: ubuntu-latest
+    name: Update registry files
+    permissions:
+      contents: write
+    concurrency:
+      group: registry-sync
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Fold submissions and regenerate
+        run: |
+          node scripts/fold-submissions.mjs
+          if git diff --quiet && node scripts/verify-plugins.mjs --ci; then
+            echo "Registry files are current."
+            exit 0
+          fi
+          node scripts/verify-plugins.mjs
+          node scripts/generate-skills-index.mjs
+          # Never publish a result the strict gate would reject.
+          node scripts/verify-plugins.mjs --ci
+          git config user.name "sigistry-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A .claude-plugin submissions
+          git commit -m "Update registry files after merge"
+          git push

@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { readSubmissions } from './submissions.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const METHODOLOGY_VERSION = '1.3';
@@ -659,7 +660,8 @@ function verifyExternal(entry, pin) {
 }
 
 const args = process.argv.slice(2);
-const ciMode = args.includes('--ci');
+const prMode = args.includes('--pr');
+const ciMode = prMode || args.includes('--ci');
 const target = args.find((a) => !a.startsWith('--'));
 
 // ---------------------------------------------------------------------------
@@ -689,6 +691,10 @@ if (target) {
 // Registry mode: verify every marketplace.json plugin.
 // Default: write verified.json.  --ci: write nothing; fail on any failure or
 // on a committed verified.json that no longer matches reality (stale badge).
+// --pr: like --ci, plus pending submissions/. A record that is merely behind
+// (new plugin, bumped version or pin) is reported but does not fail, because
+// the sync job regenerates it after merge. Every check failure still fails, and
+// so does a record that claims a different result for the same code.
 // ---------------------------------------------------------------------------
 const marketplace = JSON.parse(read(path.join(ROOT, '.claude-plugin', 'marketplace.json')));
 const result = {
@@ -707,7 +713,16 @@ const prevPlugins = exists(prevVerifiedPath) ? JSON.parse(read(prevVerifiedPath)
 const firstSeenOf = (name) => prevPlugins[name]?.firstSeen ?? result.generated.slice(0, 10);
 
 let failures = 0;
-for (const entry of marketplace.plugins) {
+let pending = [];
+if (prMode) {
+  const { entries, problems } = readSubmissions(ROOT, marketplace.plugins.map((p) => p.name));
+  pending = entries.map((e) => e.entry);
+  for (const p of problems) {
+    failures++;
+    console.log(`FAILED    ${p}`);
+  }
+}
+for (const entry of [...marketplace.plugins, ...pending]) {
   const date = result.generated.slice(0, 10);
 
   // Externally-hosted listings (object source: git-subdir / url / github).
@@ -860,13 +875,21 @@ const verifiedPath = path.join(ROOT, '.claude-plugin', 'verified.json');
 
 if (ciMode) {
   const stale = [];
+  const behind = [];
   if (exists(verifiedPath)) {
     const committed = JSON.parse(read(verifiedPath));
     const shape = (p) =>
       JSON.stringify([p.status, p.version, p.commit ?? null, (p.checks ?? []).map((c) => [c.id, c.status])]);
     for (const [name, fresh] of Object.entries(result.plugins)) {
       const old = committed.plugins?.[name];
-      if (!old || shape(old) !== shape(fresh)) stale.push(name);
+      if (old && shape(old) === shape(fresh)) continue;
+      const sameCode = old && old.version === fresh.version && (old.commit ?? null) === (fresh.commit ?? null);
+      // Upstream moved past the pin since the last drift check: nothing the PR did.
+      const drifted =
+        sameCode && old.status === 'verified' && fresh.status === 'stale' &&
+        shape({ ...old, status: 'stale' }) === shape(fresh);
+      if (prMode && (!sameCode || drifted)) behind.push(name);
+      else stale.push(name);
     }
     for (const name of Object.keys(committed.plugins ?? {})) {
       if (!result.plugins[name]) stale.push(`${name} (removed)`);
@@ -880,7 +903,9 @@ if (ciMode) {
       `CI: committed verified.json is stale for: ${stale.join(', ')}. Run "node scripts/verify-plugins.mjs" and commit the result.`
     );
   if (failures + attestedFailures > 0 || stale.length > 0) process.exit(1);
-  console.log('\nCI: all plugins verified and verified.json is current.');
+  if (behind.length > 0)
+    console.log(`\nCI: all plugins verified. verified.json will be updated after merge for: ${behind.join(', ')}.`);
+  else console.log('\nCI: all plugins verified and verified.json is current.');
   process.exit(0);
 }
 

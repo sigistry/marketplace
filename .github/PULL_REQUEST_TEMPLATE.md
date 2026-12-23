@@ -1,4 +1,7 @@
 <!--
+Came here from sigistry.com/submit? Your file is ready: tick the boxes that
+apply and create the pull request.
+
 Submitting a plugin? Use the dedicated template by appending
 ?template=plugin_submission.md to this PR's URL, or fill in the
 plugin checklist below. Everything else (docs, scripts, CI): describe
@@ -34,7 +37,7 @@ Checklist:
 - [ ] README documents installation and usage
 - [ ] No secrets anywhere in the plugin
 - [ ] For Verified tier: `node scripts/verify-plugins.mjs path/to/plugin` passes
-      locally and regenerated `verified.json` is included
+      locally
 
 > Note: PRs that modify validation scripts or workflows alongside a plugin
 > submission will be asked to split — submissions don't get to change the
