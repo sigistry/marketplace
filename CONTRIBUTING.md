@@ -8,6 +8,18 @@ Listing is consent-first and free. You can request delisting of your own work at
 
 **The quick way: [sigistry.com/submit](https://sigistry.com/submit).** Paste your public GitHub repository. The page runs the checks in your browser, then opens a pull request that adds one ready-made file, `submissions/<your-plugin-name>.json`, pinned to the commit it checked. You get the **Verified at commit** tier described below, and you do not need to clone anything or regenerate any files.
 
+**Writing the file yourself.** "Raise a pull request" on that page skips the browser check and opens the same file as a template. Replace every placeholder:
+
+| Field | What to put |
+|---|---|
+| File name | `submissions/<name>.json`, where `<name>` matches the `name` field |
+| `name`, `version`, `description`, `license` | The same values as your `plugin.json` |
+| `source.sha` | The full 40-character commit SHA you want verified (`git rev-parse HEAD`) |
+| `source.source` | `url` if the plugin is at the root of your repository. For a subfolder, use `git-subdir` and add `"path": "plugins/your-plugin"` |
+| `category` | One value from [Categories](#categories) |
+
+CI rejects leftover placeholders and runs the full checks on the commit you pinned.
+
 The rest of this section is the manual route. Use it if your plugin is not on GitHub, if you want it vendored into this repository, or if you prefer to write the entry yourself.
 
 ### Listed vs. Verified
