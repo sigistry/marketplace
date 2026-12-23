@@ -7,11 +7,11 @@ Comprehensive code auditing and assessment plugin for Claude Code with parallel 
 ## Installation
 
 ```bash
-# From the Sigistry marketplace
-/plugin marketplace add code-auditor
+# Add the Sigistry marketplace (once)
+/plugin marketplace add sigistry/marketplace
 
-# Or install directly
-/plugin install https://github.com/Sigistry/marketplace/tree/main/plugins/code-auditor
+# Install the plugin
+/plugin install code-auditor@sigistry
 ```
 
 ## Quick Start
