@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { alternativeIds, blobId, execCode, fileCode, fingerprint, parseLsTree, readFolder } from './fingerprint.mjs';
+import { alternativeIds, blobId, CODE, commitCode, execCode, fileCode, fingerprint, parseLsTree, pathCode, readFolder } from './fingerprint.mjs';
 import { hookSignals, isSignalFile, scriptSignals, serverSignals, signalsFromFiles, SIGNALS } from './signals.mjs';
 
 const WINDOWS = process.platform === 'win32';
@@ -18,7 +18,7 @@ const DEPENDENCIES = /(^|\/)(node_modules|\.venv|venv)\//;
 const LOCKFILES = ['package-lock.json', 'npm-shrinkwrap.json', 'bun.lock', 'bun.lockb'];
 const installedByClaude = (entries) => entries.some((e) => e.path === 'package.json') && entries.some((e) => LOCKFILES.includes(e.path));
 
-const codes = (f) => new Set((f ?? '').match(/.{5}/g) ?? []);
+const codes = (f, n = CODE) => new Set((f ?? '').match(n === 5 ? /.{5}/g : /.{4}/g) ?? []);
 
 /** What a local marketplace copy says the installed commit held. */
 function fromLocalClone(item) {
@@ -38,7 +38,7 @@ function settle(entries, known, all) {
   const out = entries.map((e) => {
     if (e.link || e.done || (known && known.has(fileCode(e)))) return e;
     for (const a of alternativeIds(e.file)) {
-      const b = { ...e, id: a.id };
+      const b = { ...e, id: a.id, link: !!a.link, lfs: a.why === 'Git LFS' };
       if (known ? known.has(fileCode(b)) : all && a.why === 'line endings') { notes.add(a.why); return b; }
     }
     return e;
@@ -75,7 +75,19 @@ function compare(disk, versions, known, { crlf, sub = [], installs }) {
       const same = versions.filter((v) => v.fp === fp);
       if (!same.length) continue;
       const hit = same.find((v) => WINDOWS || v.x === x) ?? same[0];
-      const lines = s.notes.has('line endings') && !WINDOWS && !crlf;
+      let lines = s.notes.has('line endings') && !WINDOWS && !crlf;
+      if (typeof hit.crlf === 'string' && !WINDOWS) {
+        // The author chose Windows line endings for exactly these files: no more, and no fewer.
+        const want = codes(hit.crlf, 5);
+        const raw = new Map(set.map((e) => [e.path, e.id]));
+        lines = s.entries.some((e) => {
+          const converted = raw.get(e.path) !== e.id;
+          if (!want.has(pathCode(e.path))) return converted && !e.lfs;
+          if (converted || e.link) return false;
+          const b = fs.readFileSync(e.file);
+          return b.includes(10) && !b.includes('\r\n') && !b.subarray(0, 8000).includes(0);
+        });
+      }
       return { hit, same, extra, modes: !WINDOWS && hit.x !== x, lines };
     }
   }
@@ -105,8 +117,19 @@ function added(extra, sub) {
   };
 }
 
-const unpack = (r) => r.v.map(([c, since, d, fp, x]) => ({ c, since: since || c, d, fp, x: x ?? '' }));
+const unpack = (r) => r.v.map(([c, since, d, fp, x, crlf]) => ({ c, since: since || c, d, fp, x: x || '', crlf }));
 const sameCommit = (a, b) => typeof b === 'string' && b.length >= 7 && !!a && (a.startsWith(b) || b.startsWith(a));
+
+/** The recorded versions that a commit belongs to. Usually a plugin did not change in the very commit that was installed. */
+function versionsAt(record, versions, commit) {
+  if (typeof commit !== 'string') return [];
+  const exact = versions.filter((v) => sameCommit(v.c, commit) || sameCommit(v.since, commit));
+  if (exact.length || !record.h || !/^[0-9a-f]{40}$/.test(commit)) return exact;
+  const order = record.h.match(/.{5}/g);
+  const place = (sha) => order.indexOf(commitCode(sha));
+  const i = place(commit);
+  return i < 0 ? [] : versions.filter((v) => { const a = place(v.c), b = place(v.since); return a >= 0 && b >= 0 && a <= i && i <= b; });
+}
 const hash = (s) => crypto.createHash('sha256').update(s).digest('base64url').slice(0, 22);
 
 function pluginSignals(entries, entry) {
@@ -169,7 +192,7 @@ function checkFolder(item, db, found) {
   if (record) {
     const versions = unpack(record);
     const known = record.f ? codes(record.f) : null;
-    const at = versions.filter((v) => sameCommit(v.c, item.commit) || sameCommit(v.since, item.commit));
+    const at = versionsAt(record, versions, item.commit);
     const m = compare(entries, versions, known, { crlf: record.crlf, sub: record.sub, installs });
     if (m) {
       if (at.length && !m.same.some((v) => at.includes(v))) {
@@ -226,7 +249,7 @@ export function check(items, db, { seen = {}, now = new Date() } = {}) {
   for (const i of items) {
     if (!i.dir) continue;
     if (!fs.existsSync(i.dir)) { i.missing = true; continue; }
-    i.disk = readFolder(i.dir);
+    i.disk = readFolder(i.dir, { git: i.loose || i.git });
     if (i.ignore) i.disk.entries = i.disk.entries.filter((e) => !i.ignore.includes(e.path));
   }
   // Skills and plugins with no known source are looked up by their files.

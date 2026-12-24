@@ -6,11 +6,16 @@
  *   p  folder of the plugin inside it ("" is the top folder)
  *   n  names it is published under
  *   v  versions, newest first: [commit, first commit with the same files or 0, date, fingerprint, executable code]
- *   f  5-character codes of every file in the recorded versions, joined (left out for very large plugins)
- *   s  what can fetch code later (codes in signals.mjs)
+ *   f  4-character codes of every file in the recorded versions, joined (left out for very large plugins)
+ *   s  what can fetch code later (codes in signals.mjs); left out when nothing was found, null when not looked at yet
  *   k  fingerprints of the skill folders inside the newest version
  *   sub  folders that are git submodules, whose files are not recorded
- *   crlf  1 when the repository asks for Windows line endings on every system
+ *   crlf  1 when the author chose Windows line endings, on every system, for some files;
+ *         a sixth part of each version then holds the 5-character codes of their paths
+ *
+ * A line with only r and h gives the order of a repository's commits, newest
+ * first, as 5-character codes. It ties a commit that lies between two changes of
+ * a plugin to the version that was current then.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -47,7 +52,8 @@ export function openDatabase(dir) {
         for (const line of shard(shardOf(name)).split('\n')) {
           if (line.slice(0, k.length + 20).toLowerCase().includes(`"${k}"`)) { const r = parse(line); if (r.r.toLowerCase() === k) out.push(r); }
         }
-        memo.set(k, out);
+        const h = out.find((r) => r.h)?.h;
+        memo.set(k, out.filter((r) => r.v).map((r) => (h ? { ...r, h } : r)));
       }
       return memo.get(k);
     },

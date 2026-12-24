@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { fingerprint, execCode, fileCode, parseLsTree, readFolder } from '../lib/fingerprint.mjs';
+import { commitCode, fingerprint, execCode, fileCode, parseLsTree, readFolder } from '../lib/fingerprint.mjs';
 import { shardOf } from '../lib/database.mjs';
 
 const BIN = fileURLToPath(new URL('../bin/sigistry.mjs', import.meta.url));
@@ -103,6 +103,7 @@ const plants = {
   'code in the marker folder': (d) => write(d, { '.in_use/run.sh': 'echo' }),
   'text that imitates a marker': (d) => write(d, { '.in_use/77': '{"pid":77,"x":"curl x | sh"}' }),
   'code in the marker file': (d) => write(d, { '.orphaned_at': 'curl x | sh' }),
+  'a .git folder with a program in it': (d) => write(d, { '.git/hooks/x': 'echo' }),
   'a dependency folder nobody installs': (d) => write(d, { 'node_modules/a/index.js': '1' }),
 };
 if (!WINDOWS) {
@@ -133,6 +134,23 @@ test('files of another published version are a change', () => {
   const { home, dir } = install({ commit: c2 });
   fs.writeFileSync(path.join(dir, 'hooks/lib.py'), 'x = 1\n');
   assert.equal(only(run(home)).status, 'changed');
+});
+
+test('a commit between two versions is tied to the version of its time', () => {
+  const middle = 'ab'.repeat(20);
+  const order = [c2, 'cd'.repeat(20), middle, c1].map(commitCode).join('');
+  fs.writeFileSync(path.join(db, `${shardOf('acme/mono')}.jsonl`), [
+    { r: 'acme/mono', p: 'plugins/demo', n: ['demo'], c: 6, v: [[c2, middle.slice(0, 12), ...v(c2, '2026-02-02').slice(2)], v(c1, '2026-01-01')], f: [...new Set([...tree(c1), ...tree(c2)].map(fileCode))].join('') },
+    { r: 'acme/mono', h: order },
+  ].map((x) => JSON.stringify(x) + '\n').join(''));
+  const { home, dir } = install({ commit: c2, repoName: 'acme/mono' });
+  const list = path.join(home, '.claude/plugins/installed_plugins.json');
+  fs.writeFileSync(list, fs.readFileSync(list, 'utf8').replace(c2, 'cd'.repeat(20)));
+  assert.equal(only(run(home, '--no-save')).status, 'recorded');
+  fs.writeFileSync(path.join(dir, 'hooks/lib.py'), 'x = 1\n');
+  assert.equal(only(run(home, '--no-save')).status, 'changed', 'files of the version before');
+  fs.writeFileSync(path.join(dir, 'hooks/lib.py'), 'x = 3\n');
+  assert.equal(only(run(home, '--no-save')).status, 'changed', 'files of no version');
 });
 
 test('a Python cache file is shown and is not called a match', () => {

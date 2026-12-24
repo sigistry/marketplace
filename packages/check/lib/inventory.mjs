@@ -108,7 +108,7 @@ export function inventory({ home = os.homedir(), project = process.cwd(), env = 
     const d = path.join(ext, n);
     if (!fs.existsSync(path.join(d, 'gemini-extension.json'))) continue;
     const meta = json(path.join(d, '.gemini-extension-install.json'));
-    items.push({ kind: 'plugin', agent: 'Gemini CLI', id: n, name: n, dir: d, enabled: true, repo: repoName(meta?.source), path: '', ignore: ['.gemini-extension-install.json'] });
+    items.push({ kind: 'plugin', agent: 'Gemini CLI', id: n, name: n, dir: d, git: true, enabled: true, repo: repoName(meta?.source), path: '', ignore: ['.gemini-extension-install.json'] });
   }
 
   // Hooks in settings

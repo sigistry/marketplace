@@ -18,8 +18,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-/** Length of a file code: 30 bits, plenty to tell apart the files of one plugin. */
-export const CODE = 5;
+/** Length of a file code: 24 bits, enough to tell apart the files of one plugin. */
+export const CODE = 4;
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('base64url');
 
 export function blobId(buf) {
@@ -34,6 +34,12 @@ export const fileCode = (e) => sha256(line(e)).slice(0, CODE);
 // JavaScript compares UTF-16 units. That is the same order as UTF-8 bytes except with surrogate pairs.
 const byPath = (a, b) => /[\ud800-\udfff]/.test(a.path + b.path) ? Buffer.compare(Buffer.from(a.path), Buffer.from(b.path))
   : a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
+
+/** Short code of a path, to say which files are meant to have Windows line endings. */
+export const pathCode = (p) => sha256(p).slice(0, 5);
+
+/** Short code of a commit: its first 30 bits. Tells apart the commits of one repository. */
+export const commitCode = (sha) => Buffer.from(sha.slice(0, 8), 'hex').toString('base64url').slice(0, 5);
 
 /** entries: [{ path, id, link, exec }] */
 export function fingerprint(entries) {
@@ -78,7 +84,7 @@ function isInstallerMarker(rel, stat, file) {
  * recorded as a link, exactly as git does.
  * Returns { entries, unreadable }; each entry keeps `file`, its absolute path.
  */
-export function readFolder(dir) {
+export function readFolder(dir, { git = false } = {}) {
   const entries = [];
   const unreadable = [];
   const go = (abs, rel) => {
@@ -90,8 +96,8 @@ export function readFolder(dir) {
       try {
         const st = fs.lstatSync(file);
         if (st.isDirectory()) {
-          // A repository's own .git holds no plugin files; git never lists it.
-          if (r === '.git') continue;
+          // A checkout has its own .git, which git never lists. An installed copy must not have one.
+          if (r === '.git' && git) continue;
           go(file, r);
         } else if (st.isSymbolicLink()) {
           const target = Buffer.from(fs.readlinkSync(file).replace(/\\/g, process.platform === 'win32' ? '/' : '\\'));
@@ -108,14 +114,16 @@ export function readFolder(dir) {
 }
 
 /**
- * Other ids the same committed file can have on disk: Windows line endings, or
- * a Git LFS file where the commit holds only its pointer.
+ * Other forms the same committed file can have on disk: Windows line endings, a
+ * link written as text, or a Git LFS file where the commit holds only its pointer.
  */
 export function alternativeIds(file) {
   const buf = fs.readFileSync(file);
   const out = [];
   if (buf.includes('\r\n') && !buf.subarray(0, 8000).includes(0))
     out.push({ id: blobId(Buffer.from(buf.toString('latin1').replace(/\r\n/g, '\n'), 'latin1')), why: 'line endings' });
+  // Without permission to make links, Git for Windows writes a link as a small file holding its target.
+  if (process.platform === 'win32' && buf.length < 1024 && !buf.includes('\n')) out.push({ id: blobId(buf), link: true, why: 'link' });
   const oid = crypto.createHash('sha256').update(buf).digest('hex');
   out.push({
     id: blobId(Buffer.from(`version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize ${buf.length}\n`)),

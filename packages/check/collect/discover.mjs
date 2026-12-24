@@ -84,9 +84,12 @@ if (mode === 'code') {
   const today = Math.floor(Date.now() / 86400000);
   const start = Math.floor(Date.parse('2025-02-01') / 86400000);
   for (const t of ['claude-code-plugin', 'claude-plugin', 'claude-code-plugins', 'claude-plugins',
-    'claude-code-marketplace', 'plugin-marketplace', 'claude-code-hooks', 'claude-code-skills', 'claude-skills'])
+    'claude-code-marketplace', 'plugin-marketplace', 'claude-code-hooks', 'claude-code-skills', 'claude-skills',
+    'claude-code-mods', 'claude-code-mod', 'claude-mods', 'claude-code-extension', 'claude-code-skill', 'claude-skill', 'claude-cowork',
+    'claude-code-statusline', 'claude-code-agents', 'claude-code-commands', 'claude-code-subagents', 'agent-plugins', 'codex-plugin', 'agent-skill',
+    'agent-skills', 'claude-code'])
     await slice(`topic:${t}`, start, today, (a, b) => `created:${day(a)}..${day(b)}`);
-  for (const n of ['claude-code-plugin', 'claude-plugins', 'claude-plugin', 'claude-marketplace'])
+  for (const n of ['claude-code-plugin', 'claude-plugins', 'claude-plugin', 'claude-marketplace', 'claude-code', 'claude-skills', 'claude-mod', 'cc-plugin', 'agent-skills', 'claude'])
     await slice(`${n} in:name`, start, today, (a, b) => `created:${day(a)}..${day(b)}`);
 }
 console.log('finished');

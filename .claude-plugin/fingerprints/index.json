@@ -1,17 +1,20 @@
 {
  "format": 1,
  "date": "2026-12-24",
- "plugins": 1300,
- "repositories": 1025,
- "distinct": 1300,
- "versions": 5643,
- "skills": 6113,
+ "plugins": 36315,
+ "repositories": 28194,
+ "distinct": 35930,
+ "versions": 161199,
+ "skills": 182194,
  "reviewed": 42,
  "signals": {
-  "remote-server": 26,
-  "unpinned-package": 27,
-  "installs-packages": 9,
-  "pinned-package": 5
+  "remote-server": 250,
+  "unpinned-package": 129,
+  "installs-packages": 44,
+  "pinned-package": 37,
+  "fetch-and-run": 16,
+  "remote-bundle": 1
  },
- "canChange": 60
+ "signalsReadFor": 3615,
+ "canChange": 423
 }

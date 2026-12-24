@@ -25,7 +25,7 @@ const sh = (cmd, args, env, ms = 90000) => new Promise((ok) => {
   c.on('close', (code) => { clearTimeout(t); ok({ code, out }); });
 });
 
-const rows = fs.readdirSync(db).filter((n) => /^..\.jsonl$/.test(n)).flatMap((n) => fs.readFileSync(path.join(db, n), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)));
+const rows = fs.readdirSync(db).filter((n) => /^..\.jsonl$/.test(n)).flatMap((n) => fs.readFileSync(path.join(db, n), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))).filter((r) => r.v);
 const repos = [...new Set(rows.filter((r) => !r.r.includes('://') && r.c < 1500).map((r) => r.r))].sort();
 for (let i = repos.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [repos[i], repos[j]] = [repos[j], repos[i]]; }
 

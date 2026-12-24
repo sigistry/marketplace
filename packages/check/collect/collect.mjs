@@ -13,13 +13,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { fingerprint, execCode, fileCode } from '../lib/fingerprint.mjs';
+import { commitCode, fingerprint, execCode, fileCode, pathCode } from '../lib/fingerprint.mjs';
 import { signalsFromFiles, isSignalFile } from '../lib/signals.mjs';
 
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : Number(args.splice(i, 2)[1]); };
 const JOBS = opt('jobs', 16);
 const DEPTH = opt('depth', 40);
+const DEEPER = opt('deeper', 300);
 const MINUTES = opt('minutes', 0);
 const PART = opt('part', 0); // with --parts N, take every Nth repository, so several can run side by side
 const PARTS = opt('parts', 1);
@@ -185,7 +186,8 @@ async function collect(t) {
     fs.writeFileSync(path.join(dir, 'config'), `[core]\n\trepositoryformatversion = 0\n\tbare = true\n[remote "origin"]\n\turl = ${url}\n\tpromisor = true\n\tpartialclonefilter = blob:none\n`);
     const fetch = (what, depth) => git(dir, ['fetch', '-q', '--no-tags', '--recurse-submodules=no', '--filter=blob:none', `--depth=${depth}`, 'origin', what]);
     await fetch('HEAD', DEPTH);
-    const log = (await git(dir, ['log', '--first-parent', '--format=%H %cs %T', 'FETCH_HEAD'])).trim().split('\n').map((l) => l.split(' '));
+    const history = async (from) => (await git(dir, ['log', '--first-parent', '--format=%H %cs %T', from])).trim().split('\n').map((l) => l.split(' '));
+    let log = await history('FETCH_HEAD');
     out.head = log[0][0];
     objects = new Objects(dir);
     const { entries, submodules } = await objects.tree(log[0][2]);
@@ -195,6 +197,14 @@ async function collect(t) {
     const blobs = await readBlobs(dir, objects, [...manifests, ...attrs].map((e) => e.id));
     // These repositories have Windows line endings on every system, by their own choice.
     if (attrs.some((e) => /eol=crlf/.test(blobs.get(e.id) ?? ''))) out.crlf = true;
+    /** Codes of the files that this commit gives Windows line endings on every system. */
+    const windowsFiles = async (commit, d, files) => {
+      const at = d ? d + '/' : '';
+      const rows = (await git(dir, ['check-attr', `--source=${commit}`, '-z', '--stdin', 'eol'], { input: files.filter((e) => !e.link).map((e) => at + e.path + '\0').join('') })).split('\0');
+      const o = [];
+      for (let i = 0; i + 2 < rows.length; i += 3) if (rows[i + 2] === 'crlf') o.push(pathCode(rows[i].slice(at.length)));
+      return o.join('');
+    };
     const found = new Map(); // folder -> { names }
     const add = (d, name) => {
       if (d === null || d === undefined) return;
@@ -223,6 +233,14 @@ async function collect(t) {
 
     // Past versions: every first-parent commit where the plugin folder has a new tree.
     const dirs = [...found.keys()];
+    // A shared repository moves on without each plugin changing: look further back in those.
+    if (log.length >= DEPTH && dirs.some((d) => d !== '') && DEEPER > DEPTH) {
+      try {
+        await git(dir, ['fetch', '-q', '--no-tags', '--recurse-submodules=no', '--filter=blob:none', `--depth=${DEEPER}`, 'origin', out.head], { timeout: 60000 });
+        log = await history(out.head);
+      } catch { /* the first look is enough */ }
+    }
+    out.log = log.map(([c]) => commitCode(c)).join('');
     const wanted = [];
     const plugins = [];
     for (let di = 0; di < dirs.length; di++) {
@@ -240,7 +258,7 @@ async function collect(t) {
         if (id === prev) spans[spans.length - 1].first = ci;
         else { if (spans.length === KEEP) break; spans.push({ ci, first: ci, id }); prev = id; }
       }
-      const limit = dirs.length > 60 ? 4 : now.n > 2000 ? 3 : KEEP;
+      const limit = dirs.length > 60 ? 8 : now.n > 2000 ? 3 : KEEP;
       const codes = new Set(now.files ?? []);
       for (const s of spans.slice(0, limit).slice(0, KEEP)) {
         const v = s.ci === 0 ? now : await objects.tree(s.id).then((t) => {
@@ -248,7 +266,7 @@ async function collect(t) {
           if (p.files && t.entries.length <= 3000) for (const e of t.entries) codes.add(fileCode(e));
           return { fp: fingerprint(t.entries), x: execCode(t.entries) };
         });
-        p.versions.push({ c: log[s.ci][0], ...(s.first !== s.ci ? { since: log[s.first][0] } : {}), d: log[s.first][1], fp: v.fp, x: v.x });
+        p.versions.push({ c: log[s.ci][0], ...(s.first !== s.ci ? { since: log[s.first][0] } : {}), d: log[s.first][1], fp: v.fp, x: v.x, ...(out.crlf && now.n <= 3000 ? { crlf: await windowsFiles(log[s.ci][0], d, (await objects.tree(s.id)).entries) } : {}) });
       }
       if (p.files) p.files = [...codes];
       plugins.push(p);
@@ -272,7 +290,7 @@ async function collect(t) {
         let p = plugins.find((q) => q.path === d);
         if (!p) plugins.push(p = { path: d, names: [], count: v.n, files: v.files, skills: v.skills, versions: [], _sig: [] });
         if (pin.name && !p.names.includes(pin.name)) p.names.push(pin.name);
-        if (!p.versions.some((w) => w.fp === v.fp && w.c === pin.sha)) p.versions.push({ c: pin.sha, d: when, fp: v.fp, x: v.x, pin: 1 });
+        if (!p.versions.some((w) => w.fp === v.fp && w.c === pin.sha)) p.versions.push({ c: pin.sha, d: when, fp: v.fp, x: v.x, pin: 1, ...(out.crlf ? { crlf: await windowsFiles(pin.sha, d, r.entries) } : {}) });
         if (v.files && p.files) p.files = [...new Set([...p.files, ...v.files])];
       } catch (e) { (out.pinErrors ??= []).push(`${pin.sha}: ${e.message}`.slice(0, 200)); }
     }
