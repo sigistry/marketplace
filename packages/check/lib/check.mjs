@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { alternativeIds, execCode, fileCode, fingerprint, parseLsTree, readFolder } from './fingerprint.mjs';
+import { alternativeIds, blobId, execCode, fileCode, fingerprint, parseLsTree, readFolder } from './fingerprint.mjs';
 import { hookSignals, isSignalFile, scriptSignals, serverSignals, signalsFromFiles, SIGNALS } from './signals.mjs';
 
 const WINDOWS = process.platform === 'win32';
@@ -36,7 +36,7 @@ function fromLocalClone(item) {
 function settle(entries, known, all) {
   const notes = new Set();
   const out = entries.map((e) => {
-    if (e.link || (known && known.has(fileCode(e)))) return e;
+    if (e.link || e.done || (known && known.has(fileCode(e)))) return e;
     for (const a of alternativeIds(e.file)) {
       const b = { ...e, id: a.id };
       if (known ? known.has(fileCode(b)) : all && a.why === 'line endings') { notes.add(a.why); return b; }
@@ -53,17 +53,23 @@ function split(entries) {
 /** Compare a folder with a list of accepted versions. Returns the version it equals, if any. */
 function compare(disk, versions, known, { crlf, sub = [], installs }) {
   const tries = [];
+  // Git records only the address of a submodule, not its files.
   const base = disk.filter((e) => !sub.some((s) => e.path.startsWith(s + '/')));
-  tries.push([base, []]);
+  const outside = disk.filter((e) => !base.includes(e));
+  tries.push([base, outside]);
   const g = split(base);
-  if (g.generated.length) tries.push([g.kept, g.generated]);
+  if (g.generated.length) tries.push([g.kept, [...outside, ...g.generated]]);
   const packages = installs ? DEPENDENCIES : installedByClaude(base) ? /^node_modules\// : null;
   if (packages) {
     const kept = g.kept.filter((e) => !packages.test(e.path));
-    if (kept.length < g.kept.length) tries.push([kept, base.filter((e) => !kept.includes(e))]);
+    if (kept.length < g.kept.length) { const k = new Set(kept); tries.push([kept, disk.filter((e) => !k.has(e))]); }
   }
   for (const [set, extra] of tries) {
-    for (const s of [{ entries: set, notes: new Set() }, settle(set, known, true)]) {
+    const settled = settle(set, known, true);
+    // Last, for a version whose files are not all listed: take every remaining Windows line ending as Git's.
+    const rest = known ? settle(settled.entries.map((e) => ({ ...e, done: known.has(fileCode(e)) })), null, true) : settled;
+    for (const n of settled.notes) rest.notes.add(n);
+    for (const s of [{ entries: set, notes: new Set() }, settled, rest]) {
       const fp = fingerprint(s.entries);
       const x = execCode(s.entries);
       const same = versions.filter((v) => v.fp === fp);
@@ -85,14 +91,14 @@ function differences(disk, known, count) {
 }
 
 /** Files that were added and cannot be compared, with package folders as one line. */
-function added(extra) {
+function added(extra, sub) {
   const packages = extra.filter((e) => DEPENDENCIES.test(e.path));
   const rest = extra.filter((e) => !DEPENDENCIES.test(e.path));
   const folders = new Map();
   for (const e of packages) { const f = e.path.match(/^(.*?(?:node_modules|\.venv|venv)\/)/)[1]; folders.set(f, (folders.get(f) ?? 0) + 1); }
   return {
     status: 'extra',
-    detail: packages.length ? 'the published files are intact; the packages installed with it have no public record here' : 'the published files are intact; files added since cannot be compared',
+    detail: sub ? 'the published files are intact; it includes other repositories (submodules) whose files are not compared' : packages.length ? 'the published files are intact; the packages installed with it have no public record here' : 'the published files are intact; files added since cannot be compared',
     files: [...[...folders].map(([f, n]) => `${f} (${n} files)`), ...rest.map((e) => e.path)],
     // Remembered, so an edit inside the packages is noticed from the second check on.
     packages: packages.length ? fingerprint(packages.filter((e) => !GENERATED.test(e.path))) : undefined,
@@ -100,14 +106,19 @@ function added(extra) {
 }
 
 const unpack = (r) => r.v.map(([c, since, d, fp, x]) => ({ c, since: since || c, d, fp, x: x ?? '' }));
-const sameCommit = (a, b) => !!a && !!b && (a.startsWith(b) || b.startsWith(a));
+const sameCommit = (a, b) => typeof b === 'string' && b.length >= 7 && !!a && (a.startsWith(b) || b.startsWith(a));
 const hash = (s) => crypto.createHash('sha256').update(s).digest('base64url').slice(0, 22);
 
-function pluginSignals(entries) {
+function pluginSignals(entries, entry) {
   const files = entries.filter((e) => !e.link && isSignalFile(e.path)).slice(0, 2000).map((e) => {
     try { return fs.statSync(e.file).size > 2e6 ? null : { path: e.path, text: fs.readFileSync(e.file, 'utf8') }; } catch { return null; }
   }).filter(Boolean);
-  return signalsFromFiles(files);
+  // Hooks and servers written in the marketplace list run like the plugin's own.
+  const listed = entry && Object.fromEntries(['hooks', 'mcpServers', 'lspServers'].filter((k) => entry[k] && typeof entry[k] === 'object').map((k) => [k, entry[k]]));
+  if (!listed || !Object.keys(listed).length) return signalsFromFiles(files);
+  const rest = files.filter((f) => f.path !== '.claude-plugin/plugin.json');
+  const more = signalsFromFiles([...rest, { path: '.claude-plugin/plugin.json', text: JSON.stringify(listed) }]).map((s) => ({ ...s, where: s.where.replace('.claude-plugin/plugin.json', 'marketplace list') }));
+  return [...signalsFromFiles(files), ...more];
 }
 
 /** Local files that a hook or server definition starts, so that editing the script counts as a change. */
@@ -138,7 +149,7 @@ function checkDefinition(item) {
 function checkFolder(item, db, found) {
   if (item.missing) return { status: 'unreadable', detail: `its folder is missing: ${item.dir}`, later: [] };
   const { entries, unreadable } = item.disk;
-  const later = pluginSignals(entries);
+  const later = pluginSignals(entries, item.entry);
   if (unreadable.length) return { status: 'unreadable', detail: `could not read ${unreadable.slice(0, 3).join(', ')}`, later, files: unreadable };
   const print = fingerprint(entries) + '.' + execCode(entries);
   const installs = later.some((s) => s.code === 'installs-packages');
@@ -150,7 +161,7 @@ function checkFolder(item, db, found) {
   const accept = (m, r, v) => {
     if (m.modes) return { ...res, status: 'changed', detail: 'which files may be run as programs differs from the recorded version', match: label(r, v), files: [] };
     if (m.lines) return { ...res, status: 'changed', detail: 'line endings differ from the recorded version', match: label(r, v), files: [] };
-    if (m.extra.length) return { ...res, ...added(m.extra), match: label(r, v) };
+    if (m.extra.length) return { ...res, ...added(m.extra, record?.sub && m.extra.some((e) => record.sub.some((s) => e.path.startsWith(s + '/')))), match: label(r, v) };
     const review = db.reviewed.find((x) => x.fp === v.fp);
     return { ...res, status: review ? 'reviewed' : 'recorded', match: label(r, v), ...(review ? { review: { id: review.id, date: review.date } } : {}) };
   };
@@ -186,11 +197,26 @@ function checkFolder(item, db, found) {
       const diff = differences(entries, known, local.entries.length);
       return { ...res, status: 'changed', detail: `differs from commit ${item.commit.slice(0, 7)} in the marketplace copy on this computer`, files: diff.files, missing: diff.missing };
     }
-    if (m.extra.length) return { ...res, ...added(m.extra) };
+    if (m.extra.length) return { ...res, ...added(m.extra, local.submodules.length > 0) };
     return { ...res, status: record ? 'unrecorded' : 'unknown', detail: `${record ? 'this version is not in the database' : 'not in the database'}; it equals the marketplace copy on this computer`, near: item.near };
   }
   if (record) return { ...res, status: 'unrecorded', detail: 'this plugin is in the database, this version is not', near: item.near };
-  return { ...res, status: 'unknown', detail: item.repo ? `${item.repo} is not in the database` : 'no public record has these files' };
+  return { ...res, status: 'unknown', detail: !item.repo ? 'no public record has these files' : own.length ? `${item.repo} is in the database, this plugin of it is not` : `${item.repo} is not in the database` };
+}
+
+/** A marketplace list that differs from the commit it was downloaded at. */
+function checkMarketplace(item) {
+  const rel = path.relative(item.clone, item.from).replace(/\\/g, '/');
+  const quiet = { status: 'recorded', later: [], hide: true };
+  if (!fs.existsSync(path.join(item.clone, '.git'))) return quiet;
+  let want;
+  try {
+    want = execFileSync('git', ['-c', 'protocol.allow=never', '--no-optional-locks', 'rev-parse', '--verify', '-q', `HEAD:${rel}`], {
+      cwd: item.clone, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000, env: { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' },
+    }).trim();
+  } catch { return quiet; }
+  if (blobId(fs.readFileSync(item.from)) === want || alternativeIds(item.from).some((a) => a.id === want)) return quiet;
+  return { status: 'changed', detail: 'this marketplace list was edited on this computer; it can add hooks and servers to a plugin', later: [], files: [rel] };
 }
 
 /** What makes an item the same item next time. A new commit is an update, not a change. */
@@ -198,7 +224,7 @@ const keyOf = (i) => [i.agent, i.kind, i.scope ?? '', i.from ?? '', i.id, i.kind
 
 export function check(items, db, { seen = {}, now = new Date() } = {}) {
   for (const i of items) {
-    if (i.kind === 'hook' || i.kind === 'mcp') continue;
+    if (!i.dir) continue;
     if (!fs.existsSync(i.dir)) { i.missing = true; continue; }
     i.disk = readFolder(i.dir);
     if (i.ignore) i.disk.entries = i.disk.entries.filter((e) => !i.ignore.includes(e.path));
@@ -208,7 +234,8 @@ export function check(items, db, { seen = {}, now = new Date() } = {}) {
   const found = db.byFingerprint([...new Set(loose.flatMap((i) => [fingerprint(i.disk.entries), fingerprint(split(i.disk.entries).kept)]))]);
   const next = { ...seen };
   const results = items.map((i) => {
-    const r = i.def ? checkDefinition(i) : checkFolder(i, db, found);
+    const r = i.kind === 'marketplace' ? checkMarketplace(i) : i.def ? checkDefinition(i) : checkFolder(i, db, found);
+    if (r.hide) return null;
     const key = keyOf(i);
     const before = seen[key];
     if (r.packages) {
@@ -236,6 +263,6 @@ export function check(items, db, { seen = {}, now = new Date() } = {}) {
       ...(i.dir ? { path: i.dir } : { path: i.from }), ...(i.repo ? { source: { repo: i.repo, path: i.path } } : {}),
       status: r.status, detail: r.detail, match: r.match, review: r.review, files: r.files, missing: r.missing || undefined, near: r.near, later: [...once.values()], key, print: r.print, packages: r.packages,
     };
-  });
+  }).filter(Boolean);
   return { results, seen: next };
 }

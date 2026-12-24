@@ -17,7 +17,7 @@ export function render({ results, problems, index }, { color, all }) {
   const sorted = results.slice().sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.id.localeCompare(b.id));
   for (const r of sorted) {
     const [w, c] = WORDS[r.status];
-    const kind = { plugin: 'plugin', skill: 'skill', hook: 'hook', mcp: 'MCP server' }[r.kind];
+    const kind = { plugin: 'plugin', skill: 'skill', hook: 'hook', mcp: 'MCP server', marketplace: 'marketplace list' }[r.kind];
     out.push(`${paint(c, w.padEnd(22))}${paint(1, safe(r.id))}  ${paint(90, `${kind}${r.version ? ' ' + safe(r.version) : ''}${r.enabled === false ? ', turned off' : ''}${r.agent === 'Claude Code' ? '' : ', ' + r.agent}`)}`);
     const pad = ' '.repeat(22);
     if (r.detail && r.status !== 'yours') out.push(pad + safe(r.detail));

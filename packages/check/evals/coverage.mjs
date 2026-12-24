@@ -15,7 +15,7 @@ for (const n of fs.readdirSync(db).filter((x) => /^..\.jsonl$/.test(x))) {
   for (const l of fs.readFileSync(path.join(db, n), 'utf8').split('\n')) if (l) { const r = JSON.parse(l); have.add(r.r.toLowerCase()); places.add(`${r.r}:${r.p}`.toLowerCase()); }
 }
 const gh = (u) => String(u).match(/github\.com[/:]([\w-]+\/[\w.-]+?)(?:\.git)?(?:[/)#?].*)?$/)?.[1] ?? (/^[\w-]+\/[\w.-]+$/.test(u) ? u : null);
-const dir = (p) => path.posix.normalize(String(p || '.')).replace(/^\.\/?|\/+$/g, '');
+const dir = (p) => path.posix.normalize(String(p || '.')).replace(/^\.(\/|$)|\/+$/g, '');
 const out = {};
 
 // 1. Anthropic's community marketplace: every entry names a repository, a folder and a commit.

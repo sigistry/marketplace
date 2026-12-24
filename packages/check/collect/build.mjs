@@ -88,7 +88,7 @@ for (const [id, v] of Object.entries(verified)) {
   } else {
     const sha = e.source.sha ?? v.sha ?? v.commit;
     const repo = String(e.source.url ?? e.source.repo).replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '');
-    const dir = String(e.source.path ?? '').replace(/^\.\/?|\/$/g, '');
+    const dir = String(e.source.path ?? '').replace(/^\.(\/|$)|\/$/g, '');
     const r = [...records.values()].find((x) => x.r.toLowerCase() === repo.toLowerCase() && x.p === dir);
     const hit = sha && r?.v.find((w) => sha.startsWith(w[0]) || (w[1] && sha.startsWith(w[1])));
     if (hit) plugins.push({ id, repo, path: dir, commit: sha, date: v.date, fp: hit[3], x: hit[4] || '' });

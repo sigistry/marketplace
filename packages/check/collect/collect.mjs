@@ -152,7 +152,7 @@ async function readBlobs(dir, objects, ids) {
 }
 
 const clean = (p) => {
-  const n = path.posix.normalize(String(p || '.').replace(/\\/g, '/')).replace(/\/+$/, '').replace(/^\.\/?/, '');
+  const n = path.posix.normalize(String(p || '.').replace(/\\/g, '/')).replace(/\/+$/, '').replace(/^\.(\/|$)/, '');
   return n.startsWith('..') || n.startsWith('/') ? null : n;
 };
 const json = (b) => { try { return JSON.parse(b.toString('utf8').replace(/^\uFEFF/, '')); } catch { return null; } };
@@ -241,10 +241,16 @@ async function collect(t) {
         else { if (spans.length === KEEP) break; spans.push({ ci, first: ci, id }); prev = id; }
       }
       const limit = dirs.length > 60 ? 4 : now.n > 2000 ? 3 : KEEP;
-      for (const s of spans.slice(0, limit)) {
-        const v = s.ci === 0 ? now : await objects.tree(s.id).then((t) => ({ fp: fingerprint(t.entries), x: execCode(t.entries) }));
+      const codes = new Set(now.files ?? []);
+      for (const s of spans.slice(0, limit).slice(0, KEEP)) {
+        const v = s.ci === 0 ? now : await objects.tree(s.id).then((t) => {
+          // Codes of older files too, so that a change in an old install is named correctly.
+          if (p.files && t.entries.length <= 3000) for (const e of t.entries) codes.add(fileCode(e));
+          return { fp: fingerprint(t.entries), x: execCode(t.entries) };
+        });
         p.versions.push({ c: log[s.ci][0], ...(s.first !== s.ci ? { since: log[s.first][0] } : {}), d: log[s.first][1], fp: v.fp, x: v.x });
       }
+      if (p.files) p.files = [...codes];
       plugins.push(p);
       const files = under(entries, d);
       p._sig = files.filter((e) => !e.link && isSignalFile(e.path)).slice(0, 60);

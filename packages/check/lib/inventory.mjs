@@ -19,7 +19,7 @@ export function repoName(s) {
   const m = s.trim().match(/^(?:(?:git\+)?https?:\/\/|git@|ssh:\/\/git@)?(?:[^@/]+@)?(?:www\.)?github\.com[/:]([\w-]+)\/([\w.-]+?)(?:\.git)?\/?$/) ?? s.trim().match(/^([\w-]+)\/([\w.-]+?)(?:\.git)?$/);
   return m ? `${m[1]}/${m[2]}` : s;
 }
-const folder = (p) => path.posix.normalize(String(p || '.').replace(/\\/g, '/')).replace(/^\.\/?|\/+$/g, '');
+const folder = (p) => path.posix.normalize(String(p || '.').replace(/\\/g, '/')).replace(/^\.(\/|$)|\/+$/g, '');
 
 /** Where a plugin came from, as its marketplace says. */
 function origin(marketplace, name, install) {
@@ -29,10 +29,10 @@ function origin(marketplace, name, install) {
   if (relative !== null && relative !== undefined) {
     const root = m?.metadata?.pluginRoot;
     const p = !relative.startsWith('.') && typeof root === 'string' ? `${root}/${relative}` : relative;
-    return { repo: repoName(marketplace?.source), path: folder(p), clone: marketplace?.location };
+    return { repo: repoName(marketplace?.source), path: folder(p), clone: marketplace?.location, entry };
   }
-  if (entry?.source && typeof entry.source === 'object') return { repo: repoName(entry.source), path: folder(entry.source.path) };
-  return { repo: null, path: '' };
+  if (entry?.source && typeof entry.source === 'object') return { repo: repoName(entry.source), path: folder(entry.source.path), entry };
+  return { repo: null, path: '', entry };
 }
 
 export function inventory({ home = os.homedir(), project = process.cwd(), env = process.env } = {}) {
@@ -62,6 +62,11 @@ export function inventory({ home = os.homedir(), project = process.cwd(), env = 
     const manifest = location && (json(path.join(location, '.claude-plugin', 'marketplace.json')) ?? json(location));
     marketplaces[name] = { source: m?.source, location, manifest };
   }
+  // A marketplace list can carry hooks and servers of its own, so an edited list matters as much as an edited plugin.
+  for (const [name, m] of Object.entries(marketplaces)) {
+    const at = { github: 1, git: 1 }[m.source?.source] && path.join(m.location ?? '', String(m.source.path ?? '.claude-plugin/marketplace.json'));
+    if (at && fs.existsSync(at)) items.push({ kind: 'marketplace', agent: 'Claude Code', id: name, clone: m.location, from: at, repo: repoName(m.source), path: '', enabled: true });
+  }
   const registry = path.join(plugins, 'installed_plugins.json');
   const installed = json(registry);
   if (!installed && fs.existsSync(registry)) problems.push(`${registry} could not be read`);
@@ -70,10 +75,11 @@ export function inventory({ home = os.homedir(), project = process.cwd(), env = 
     const [name, market] = at > 0 ? [id.slice(0, at), id.slice(at + 1)] : [id, ''];
     const seen = new Set();
     for (const i of Array.isArray(value) ? value : [value]) {
-      if (!i?.installPath || seen.has(i.installPath)) continue;
+      if (typeof i?.installPath !== 'string') { problems.push(`${registry}: the entry of ${id} is damaged`); continue; }
+      if ( seen.has(i.installPath)) continue;
       seen.add(i.installPath);
       items.push({
-        kind: 'plugin', agent: 'Claude Code', id, name, dir: i.installPath, version: i.version, commit: i.gitCommitSha,
+        kind: 'plugin', agent: 'Claude Code', id, name, dir: i.installPath, version: i.version, commit: typeof i.gitCommitSha === 'string' ? i.gitCommitSha.toLowerCase() : undefined,
         scope: i.scope, enabled: enabled[id] !== false, ...origin(marketplaces[market], name, i),
       });
     }
