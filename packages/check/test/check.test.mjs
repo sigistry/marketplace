@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { commitCode, fingerprint, execCode, fileCode, parseLsTree, readFolder } from '../lib/fingerprint.mjs';
-import { shardOf } from '../lib/database.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fingerprint, parseLsTree, readFolder } from '../lib/fingerprint.mjs';
+import { address } from '../lib/source.mjs';
 
 const BIN = fileURLToPath(new URL('../bin/sigistry.mjs', import.meta.url));
 const WINDOWS = process.platform === 'win32';
@@ -24,10 +24,16 @@ const FILES = {
 const write = (dir, files) => { for (const [p, t] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true }); fs.writeFileSync(path.join(dir, p), t); } };
 const git = (dir, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...a], { cwd: dir, encoding: 'utf8' }).trim();
 
+// Folders that stand in for github.com: git is told to go here instead, so no test uses the network.
+const github = path.join(top, 'github');
+const config = path.join(top, 'gitconfig');
+fs.writeFileSync(config, `[url "${pathToFileURL(github)}/"]\n\tinsteadOf = https://github.com/\n[uploadpack]\n\tallowFilter = true\n\tallowAnySHA1InWant = true\n`);
+
 // A public repository with two versions of one plugin.
-const repo = path.join(top, 'repo');
+const repo = path.join(github, 'acme/tools');
 write(path.join(repo, 'plugins/demo'), FILES);
 git(top, 'init', '-q', repo);
+git(repo, 'config', 'core.fileMode', 'false');
 git(repo, 'add', '-A');
 git(repo, 'update-index', '--chmod=+x', 'plugins/demo/hooks/run.sh');
 git(repo, 'commit', '-qm', 'one');
@@ -38,19 +44,25 @@ git(repo, 'commit', '-qm', 'two');
 const c2 = git(repo, 'rev-parse', 'HEAD');
 const tree = (c) => parseLsTree(git(repo, 'ls-tree', '-r', '-z', `${c}:plugins/demo`)).entries;
 
-const db = path.join(top, 'db');
-fs.mkdirSync(db);
-const v = (c, d) => [c, 0, d, fingerprint(tree(c)), execCode(tree(c))];
-fs.writeFileSync(path.join(db, `${shardOf('Acme/Tools')}.jsonl`), JSON.stringify({
-  r: 'acme/tools', p: 'plugins/demo', n: ['demo'], c: 6, v: [v(c2, '2026-02-02'), v(c1, '2026-01-01')],
-  f: [...new Set([...tree(c1), ...tree(c2)].map(fileCode))].join(''),
-  k: [fingerprint(tree(c2).filter((e) => e.path.startsWith('skills/one/')).map((e) => ({ ...e, path: e.path.slice(11) })))],
-}) + '\n');
-fs.writeFileSync(path.join(db, 'index.json'), JSON.stringify({ format: 1, date: '2026-02-03', plugins: 1 }));
-fs.writeFileSync(path.join(db, 'reviewed.json'), JSON.stringify({ plugins: [{ id: 'demo', fp: fingerprint(tree(c1)), date: '2026-01-02' }] }));
+/** Another public repository that holds the given files. */
+function publish(name, files, prepare) {
+  const d = path.join(github, name);
+  write(d, files);
+  if (!fs.existsSync(path.join(d, '.git'))) git(top, 'init', '-q', d);
+  prepare?.(d);
+  git(d, 'add', '-Af');
+  git(d, 'commit', '-qm', 'x', '--allow-empty');
+  return git(d, 'rev-parse', 'HEAD');
+}
+const at = (dir, files) => Object.fromEntries(Object.entries(files).map(([p, t]) => [`${dir}/${p}`, t]));
+// Sigistry's own list: the first version was reviewed.
+publish('sigistry/marketplace', {
+  '.claude-plugin/verified.json': JSON.stringify({ plugins: { demo: { status: 'verified', repo: 'acme/tools', path: 'plugins/demo', commit: c1, date: '2026-01-02' } } }),
+  '.claude-plugin/marketplace.json': JSON.stringify({ plugins: [{ name: 'demo', source: {} }] }),
+});
 
 let n = 0;
-function install({ commit = c1, repoName = 'acme/tools', files, crlf } = {}) {
+function install({ commit = c1, repoName = 'acme/tools', files, crlf, from = './plugins/demo' } = {}) {
   const home = path.join(top, `home ${n++}`);
   const plugins = path.join(home, '.claude', 'plugins');
   const dir = path.join(plugins, 'cache', 'acme', 'demo', '1.0.0');
@@ -61,7 +73,7 @@ function install({ commit = c1, repoName = 'acme/tools', files, crlf } = {}) {
   fs.mkdirSync(path.join(dir, '.in_use'));
   if (files) write(dir, files);
   write(plugins, {
-    'installed_plugins.json': JSON.stringify({ version: 2, plugins: { 'demo@acme': [{ scope: 'user', installPath: dir, version: '1.0.0', gitCommitSha: commit, entryDeclarations: { relativeSource: './plugins/demo' } }] } }),
+    'installed_plugins.json': JSON.stringify({ version: 2, plugins: { 'demo@acme': [{ scope: 'user', installPath: dir, version: '1.0.0', gitCommitSha: commit, entryDeclarations: { relativeSource: from } }] } }),
     'known_marketplaces.json': JSON.stringify({ acme: { source: { source: 'github', repo: repoName }, installLocation: path.join(plugins, 'marketplaces', 'acme') } }),
   });
   return { home, dir };
@@ -69,9 +81,9 @@ function install({ commit = c1, repoName = 'acme/tools', files, crlf } = {}) {
 function run(home, ...more) {
   const project = path.join(home, 'project');
   fs.mkdirSync(project, { recursive: true });
-  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  const env = { ...process.env, HOME: home, USERPROFILE: home, GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: '1' };
   delete env.CLAUDE_CONFIG_DIR; delete env.CODEX_HOME;
-  const r = spawnSync(process.execPath, [BIN, 'check', '--json', '--db', db, '--home', home, '--project', project, ...more], { encoding: 'utf8', env });
+  const r = spawnSync(process.execPath, [BIN, 'check', '--json', '--home', home, '--project', project, ...more], { encoding: 'utf8', env });
   assert.ok(r.stdout, r.stderr);
   return { code: r.status, ...JSON.parse(r.stdout) };
 }
@@ -82,11 +94,11 @@ test('a folder on disk has the fingerprint that git gives the commit', () => {
   assert.equal(fingerprint(readFolder(dir).entries), fingerprint(tree(c1)));
 });
 
-test('an untouched install matches: reviewed, or recorded when nobody reviewed it', () => {
+test('an untouched install matches: reviewed, or the same as its source', () => {
   const a = run(install().home);
   assert.equal(only(a).status, 'reviewed');
   assert.equal(a.code, 0);
-  assert.equal(only(run(install({ commit: c2 }).home)).status, 'recorded');
+  assert.equal(only(run(install({ commit: c2 }).home)).status, 'matches');
 });
 
 test('Windows line endings alone are not an alarm on Windows, and are one elsewhere', () => {
@@ -136,21 +148,62 @@ test('files of another published version are a change', () => {
   assert.equal(only(run(home)).status, 'changed');
 });
 
-test('a commit between two versions is tied to the version of its time', () => {
-  const middle = 'ab'.repeat(20);
-  const order = [c2, 'cd'.repeat(20), middle, c1].map(commitCode).join('');
-  fs.writeFileSync(path.join(db, `${shardOf('acme/mono')}.jsonl`), [
-    { r: 'acme/mono', p: 'plugins/demo', n: ['demo'], c: 6, v: [[c2, middle.slice(0, 12), ...v(c2, '2026-02-02').slice(2)], v(c1, '2026-01-01')], f: [...new Set([...tree(c1), ...tree(c2)].map(fileCode))].join('') },
-    { r: 'acme/mono', h: order },
-  ].map((x) => JSON.stringify(x) + '\n').join(''));
-  const { home, dir } = install({ commit: c2, repoName: 'acme/mono' });
+test('a commit that changed something else belongs to the same files', () => {
+  const later = publish('acme/tools', { 'README.md': 'x' });
+  const { home, dir } = install({ commit: c2 });
   const list = path.join(home, '.claude/plugins/installed_plugins.json');
-  fs.writeFileSync(list, fs.readFileSync(list, 'utf8').replace(c2, 'cd'.repeat(20)));
-  assert.equal(only(run(home, '--no-save')).status, 'recorded');
+  fs.writeFileSync(list, fs.readFileSync(list, 'utf8').replace(c2, later));
+  assert.equal(only(run(home, '--no-save')).status, 'matches');
   fs.writeFileSync(path.join(dir, 'hooks/lib.py'), 'x = 1\n');
   assert.equal(only(run(home, '--no-save')).status, 'changed', 'files of the version before');
-  fs.writeFileSync(path.join(dir, 'hooks/lib.py'), 'x = 3\n');
-  assert.equal(only(run(home, '--no-save')).status, 'changed', 'files of no version');
+});
+
+test('a short commit id is looked up; without one the newest version is tried, and a difference is no proof of a change', () => {
+  const { home, dir } = install({ commit: c2 });
+  const list = path.join(home, '.claude/plugins/installed_plugins.json');
+  const text = fs.readFileSync(list, 'utf8');
+  fs.writeFileSync(list, text.replace(c2, c2.slice(0, 9)));
+  assert.equal(only(run(home, '--no-save')).status, 'matches');
+  fs.writeFileSync(list, text.replace(c2, 'unknown'));
+  assert.equal(only(run(home, '--no-save')).status, 'matches');
+  fs.appendFileSync(path.join(dir, 'hooks/run.sh'), 'x');
+  assert.equal(only(run(home, '--no-save')).status, 'unconfirmed');
+});
+
+test('a version that was withdrawn, a missing repository and a host that does not answer are told apart', () => {
+  const gone = only(run(install({ commit: 'ab'.repeat(20) }).home));
+  assert.equal(gone.status, 'unconfirmed');
+  const none = run(install({ repoName: 'nobody/knows' }).home);
+  assert.equal(only(none).status, 'unconfirmed');
+  assert.equal(none.code, 0);
+  assert.equal(run(install({ repoName: 'nobody/knows' }).home, '--strict').code, 1);
+  const far = run(install({ repoName: 'https://127.0.0.1:9/x/y' }).home);
+  assert.equal(only(far).status, 'unreached');
+  assert.equal(far.code, 2, 'an incomplete check does not pass');
+});
+
+test('a commit that is on no branch or tag gets a note', () => {
+  const d = path.join(github, 'acme/fork');
+  publish('acme/fork', at('plugins/demo', FILES), (x) => fs.chmodSync(path.join(x, 'plugins/demo/hooks/run.sh'), 0o755));
+  if (WINDOWS) { git(d, 'update-index', '--chmod=+x', 'plugins/demo/hooks/run.sh'); git(d, 'commit', '-qm', 'bit'); }
+  const main = git(d, 'rev-parse', 'HEAD');
+  const loose = git(d, 'commit-tree', '-m', 'loose', `${main}^{tree}`);
+  assert.equal(only(run(install({ repoName: 'acme/fork', commit: main }).home)).note, undefined);
+  const r = only(run(install({ repoName: 'acme/fork', commit: loose }).home));
+  assert.equal(r.status, 'matches');
+  assert.match(r.note, /no branch or tag/);
+});
+
+test('--offline asks nobody', () => {
+  const { home } = install();
+  const r = run(home, '--offline');
+  assert.equal(only(r).status, 'unconfirmed');
+  assert.equal(r.code, 0);
+});
+
+test('only public addresses are asked', () => {
+  assert.equal(address('a/b'), 'https://github.com/a/b');
+  for (const bad of ['ext::sh -c id', '--upload-pack=id', '/etc', 'file:///etc', '../x', 'http://x/y', 'https://x/"\n[core]', null]) assert.equal(address(bad), null, String(bad));
 });
 
 test('a Python cache file is shown and is not called a match', () => {
@@ -162,9 +215,9 @@ test('a Python cache file is shown and is not called a match', () => {
 });
 
 test('packages that Claude Code installs from a lockfile are a notice, and an edit in them is a change next time', () => {
-  const { home, dir } = install({ repoName: 'acme/npm', files: { 'package.json': '{}', 'package-lock.json': '{}' } });
-  const entries = readFolder(dir).entries.map((e) => (WINDOWS && e.path === 'hooks/run.sh' ? { ...e, exec: true } : e));
-  fs.writeFileSync(path.join(db, `${shardOf('acme/npm')}.jsonl`), JSON.stringify({ r: 'acme/npm', p: 'plugins/demo', n: ['demo'], c: 8, v: [[c1, 0, '2026-01-01', fingerprint(entries), execCode(entries)]] }) + '\n');
+  const more = { 'package.json': '{}', 'package-lock.json': '{}' };
+  const commit = publish('acme/npm', at('plugins/demo', { ...FILES, ...more }), (d) => { git(d, 'add', '-A'); git(d, 'update-index', '--chmod=+x', 'plugins/demo/hooks/run.sh'); fs.chmodSync(path.join(d, 'plugins/demo/hooks/run.sh'), 0o755); });
+  const { home, dir } = install({ repoName: 'acme/npm', commit, files: more });
   write(dir, { 'node_modules/a/index.js': '1', 'node_modules/b/index.js': '1' });
   const a = only(run(home));
   assert.equal(a.status, 'extra');
@@ -172,17 +225,17 @@ test('packages that Claude Code installs from a lockfile are a notice, and an ed
   assert.equal(only(run(home)).status, 'extra');
   write(dir, { 'node_modules/a/index.js': '2' });
   assert.equal(only(run(home)).status, 'changed');
-  spawnSync(process.execPath, [BIN, 'accept', 'demo', '--db', db, '--home', home]);
+  spawnSync(process.execPath, [BIN, 'accept', 'demo', '--home', home], { env: { ...process.env, GIT_CONFIG_GLOBAL: config } });
   assert.equal(only(run(home)).status, 'extra');
 });
 
-test('without a record, the first look is remembered and a later edit is a change until accepted', () => {
+test('without a public source, the first look is remembered and a later edit is a change until accepted', () => {
   const { home, dir } = install({ repoName: 'nobody/knows' });
-  assert.equal(only(run(home)).status, 'unknown');
+  assert.equal(only(run(home)).status, 'unconfirmed');
   fs.appendFileSync(path.join(dir, 'hooks/run.sh'), 'x');
   assert.equal(only(run(home)).status, 'changed');
-  spawnSync(process.execPath, [BIN, 'accept', 'demo', '--db', db, '--home', home]);
-  assert.equal(only(run(home)).status, 'unknown');
+  spawnSync(process.execPath, [BIN, 'accept', 'demo', '--home', home], { env: { ...process.env, GIT_CONFIG_GLOBAL: config } });
+  assert.equal(only(run(home)).status, 'unconfirmed');
 });
 
 test('a damaged list of installs is reported and the rest is still checked', () => {
@@ -213,27 +266,35 @@ test('hooks written in the marketplace list are read, and an edited list is a ch
   assert.equal(only(r).later[0].code, 'fetch-and-run');
 });
 
-test('files of a submodule are pointed out, because git holds no record of them here', () => {
-  const { home } = install({ repoName: 'acme/sub', files: { 'vendor/x/run.sh': 'echo' } });
-  const e = tree(c1);
-  fs.writeFileSync(path.join(db, `${shardOf('acme/sub')}.jsonl`), JSON.stringify({ r: 'acme/sub', p: 'plugins/demo', n: ['demo'], c: 6, v: [v(c1, '2026-01-01')], f: e.map(fileCode).join(''), sub: ['vendor/x'] }) + '\n');
+test('files of a submodule are pointed out, because git holds no record of them here', { skip: WINDOWS }, () => {
+  const commit = publish('acme/sub', at('plugins/demo', FILES), (d) => { fs.chmodSync(path.join(d, 'plugins/demo/hooks/run.sh'), 0o755); git(d, 'add', '-A'); git(d, 'update-index', '--add', '--cacheinfo', `160000,${c1},plugins/demo/vendor/x`); git(d, 'commit', '-qm', 'sub'); });
+  const sub = git(path.join(github, 'acme/sub'), 'rev-parse', `${commit}^`);
+  const { home } = install({ repoName: 'acme/sub', commit: sub, files: { 'vendor/x/run.sh': 'echo' } });
   const r = only(run(home));
   assert.equal(r.status, 'extra');
   assert.deepEqual(r.files, ['vendor/x/run.sh']);
 });
 
-test('a plugin in a folder that starts with a dot is found', () => {
-  const { home } = install({ repoName: 'acme/dot' });
-  const p = path.join(home, '.claude/plugins/installed_plugins.json');
-  fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace('./plugins/demo', './.agents/demo'));
-  fs.writeFileSync(path.join(db, `${shardOf('acme/dot')}.jsonl`), JSON.stringify({ r: 'acme/dot', p: '.agents/demo', n: ['demo'], c: 6, v: [v(c1, '2026-01-01')] }) + '\n');
-  assert.equal(only(run(home)).status, 'reviewed');
+test('a plugin in a folder that starts with a dot is found', { skip: WINDOWS }, () => {
+  const commit = publish('acme/dot', at('.agents/demo', FILES), (d) => fs.chmodSync(path.join(d, '.agents/demo/hooks/run.sh'), 0o755));
+  assert.equal(only(run(install({ repoName: 'acme/dot', commit, from: './.agents/demo' }).home)).status, 'matches');
 });
 
-test('a skill copied by hand is recognised by its files', () => {
+test('a skill copied by hand has no known source; an edit after the first look is a change', () => {
   const { home } = install();
   write(path.join(home, '.claude/skills/one'), { 'SKILL.md': FILES['skills/one/SKILL.md'] });
-  assert.equal(only(run(home), 'one').status, 'recorded');
+  assert.equal(only(run(home), 'one').status, 'unknown');
+  write(path.join(home, '.claude/skills/one'), { 'SKILL.md': 'other' });
+  assert.equal(only(run(home), 'one').status, 'changed');
+});
+
+test('Windows line endings that the author chose are expected for exactly those files', { skip: WINDOWS }, () => {
+  const files = { ...FILES, '.gitattributes': '*.bat text eol=crlf\n', 'x.bat': 'a\nb\n' };
+  const commit = publish('acme/crlf', at('plugins/demo', files), (d) => fs.chmodSync(path.join(d, 'plugins/demo/hooks/run.sh'), 0o755));
+  const good = { '.gitattributes': files['.gitattributes'], 'x.bat': 'a\r\nb\r\n' };
+  assert.equal(only(run(install({ repoName: 'acme/crlf', commit, files: good }).home)).status, 'matches');
+  assert.equal(only(run(install({ repoName: 'acme/crlf', commit, files: { ...good, 'x.bat': 'a\nb\n' } }).home)).status, 'changed');
+  assert.equal(only(run(install({ repoName: 'acme/crlf', commit, files: { ...good, 'hooks/lib.py': 'x = 1\r\n' } }).home)).status, 'changed');
 });
 
 test('hooks and servers in settings are listed, and an edited script is noticed', () => {
@@ -261,17 +322,19 @@ test('a plugin whose folder is gone, or a damaged list, is a failure and not sil
   assert.equal(run(home).code, 1);
 });
 
-test('no file here can open a network connection', () => {
+test('only source.mjs can use the network, and it does so through git', () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
   for (const f of ['bin/sigistry.mjs', ...fs.readdirSync(path.join(root, 'lib')).map((x) => `lib/${x}`)]) {
     const t = fs.readFileSync(path.join(root, f), 'utf8');
-    assert.ok(!/from ['"](node:)?(https?|http2|net|tls|dgram|dns)(\/promises)?['"]|\bfetch\(|WebSocket\(|\bimport\(/.test(t), f);
+    assert.ok(!/from ['"](node:)?(https?|http2|net|tls|dgram|dns)(\/promises)?['"]|(?<!\.)\bfetch\(['"`h]|WebSocket\(|\bimport\(/.test(t), f);
+    if (!['lib/source.mjs', 'lib/check.mjs'].includes(f)) assert.ok(!/child_process/.test(t), f);
+    if (f === 'lib/check.mjs') assert.equal(t.split('execFileSync(').length - 1, t.split("'protocol.allow=never'").length - 1, 'git in check.mjs may not fetch');
   }
 });
 
 test('links that lead out of the plugin are copied by Claude Code, and that is not an alarm', { skip: WINDOWS }, async () => {
   const { installedForm } = await import('../lib/installed.mjs');
-  const r2 = path.join(top, 'linked');
+  const r2 = path.join(github, 'acme/linked');
   write(r2, { 'plugins/p/.claude-plugin/plugin.json': '{"name":"p"}\n', 'plugins/p/own/f.txt': 'own\n', 'shared/sk/SKILL.md': 'hi\n', 'shared/sk/a.txt': 'a\n' });
   const link = (to, at) => { fs.mkdirSync(path.dirname(path.join(r2, at)), { recursive: true }); fs.symlinkSync(to, path.join(r2, at)); };
   link('a.txt', 'shared/sk/in'); link('../../../shared/sk', 'plugins/p/skills/out'); link('./../own/./f.txt', 'plugins/p/skills/spelled');
@@ -294,32 +357,11 @@ test('links that lead out of the plugin are copied by Claude Code, and that is n
     'installed_plugins.json': JSON.stringify({ version: 2, plugins: { 'p@acme': [{ scope: 'user', installPath: dir, version: '1.0.0', gitCommitSha: sha, entryDeclarations: { relativeSource: './plugins/p' } }] } }),
     'known_marketplaces.json': JSON.stringify({ acme: { source: { source: 'github', repo: 'acme/linked' }, installLocation: path.join(plugins, 'marketplaces/acme') } }),
   });
-  const plain = parseLsTree(git(r2, 'ls-tree', '-r', '-z', `${sha}:plugins/p`)).entries;
-  const rec = { r: 'acme/linked', p: 'plugins/p', n: ['p'], c: plain.length, v: [[sha, 0, '2026-01-01', fingerprint(plain)]], f: [...plain, ...form.entries].map(fileCode).join('') };
-  const status = (record) => {
-    const d = fs.mkdtempSync(path.join(top, 'db-'));
-    for (const f of ['index.json', 'reviewed.json']) fs.copyFileSync(path.join(db, f), path.join(d, f));
-    fs.writeFileSync(path.join(d, `${shardOf('acme/linked')}.jsonl`), JSON.stringify(record) + '\n');
-    return run(home, '--no-save', '--db', d);
-  };
-  const of = (r) => JSON.stringify(r).match(/"status":"(\w+)"/)[1];
-  const full = { ...rec, i: [[sha.slice(0, 12), 0, '2026-01-01', fingerprint(form.entries)]] };
-  assert.equal(of(status(full)), 'recorded');
-  // Without that part of the record, the marketplace copy on the computer explains it, and it is not called a match.
+  assert.equal(run(home, '--no-save').results[0].status, 'matches');
+  // When the source cannot be asked, the marketplace copy on the computer is compared instead, and is not called a match.
   git(top, 'clone', '-q', r2, path.join(plugins, 'marketplaces/acme'));
-  assert.equal(of(status(rec)), 'unrecorded');
+  assert.equal(run(home, '--no-save', '--offline').results[0].status, 'unconfirmed');
   fs.writeFileSync(path.join(dir, 'skills/out/SKILL.md'), 'bad\n');
-  assert.equal(of(status(full)), 'changed');
-  assert.equal(of(status(rec)), 'changed');
-});
-
-test('a short code that matches by chance does not turn Windows line endings into an alarm', () => {
-  const { home, dir } = install({ crlf: true });
-  const file = path.join(db, `${shardOf('Acme/Tools')}.jsonl`);
-  const before = fs.readFileSync(file, 'utf8');
-  const rec = JSON.parse(before);
-  // Pretend that the Windows form of one file has the same code as some other recorded file.
-  const odd = readFolder(dir).entries.find((e) => e.path === 'hooks/lib.py');
-  fs.writeFileSync(file, JSON.stringify({ ...rec, f: rec.f + fileCode(odd) }) + '\n');
-  try { assert.match(only(run(home, '--no-save')).detail ?? '', WINDOWS ? /^$/ : /^line endings differ/); } finally { fs.writeFileSync(file, before); }
+  assert.deepEqual(run(home, '--no-save').results[0].files, ['skills/out/SKILL.md']);
+  assert.equal(run(home, '--no-save', '--offline').results[0].status, 'changed');
 });

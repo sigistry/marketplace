@@ -2,7 +2,7 @@ name: sigistry check
 #
 # Copy this file to .github/workflows/ to turn it on.
 
-# Tests the offline check command on the three systems it runs on.
+# Tests the check command on the three systems it runs on.
 
 on:
   pull_request:

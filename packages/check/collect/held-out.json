@@ -1,9 +1,0 @@
-{
-  "why": "Large public lists chosen before collecting began and never used to find plugins, so that coverage can be measured against them fairly.",
-  "chosen": "2026-12-24",
-  "repos": [
-    "Chat2AnyLLM/awesome-claude-plugins",
-    "anthropics/claude-plugins-community",
-    "karanb192/awesome-claude-code-mods"
-  ]
-}

@@ -18,8 +18,6 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-/** Length of a file code: 24 bits, enough to tell apart the files of one plugin. */
-export const CODE = 4;
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('base64url');
 
 export function blobId(buf) {
@@ -28,18 +26,9 @@ export function blobId(buf) {
 
 const line = (e) => `${e.id} ${e.link ? 'l' : 'f'} ${e.path}\n`;
 
-/** Short code of one file: enough to name what changed, never used as proof. */
-export const fileCode = (e) => sha256(line(e)).slice(0, CODE);
-
 // JavaScript compares UTF-16 units. That is the same order as UTF-8 bytes except with surrogate pairs.
 const byPath = (a, b) => /[\ud800-\udfff]/.test(a.path + b.path) ? Buffer.compare(Buffer.from(a.path), Buffer.from(b.path))
   : a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
-
-/** Short code of a path, to say which files are meant to have Windows line endings. */
-export const pathCode = (p) => sha256(p).slice(0, 5);
-
-/** Short code of a commit: its first 30 bits. Tells apart the commits of one repository. */
-export const commitCode = (sha) => Buffer.from(sha.slice(0, 8), 'hex').toString('base64url').slice(0, 5);
 
 /** entries: [{ path, id, link, exec }] */
 export function fingerprint(entries) {

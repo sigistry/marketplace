@@ -2,7 +2,8 @@
 /*
  * Installs real plugins with Claude Code itself and expects no alarm.
  *
- * Usage: node untouched.mjs <db> <work-dir> [plugins per system, default 40] [seed]
+ * Usage: node untouched.mjs <list.txt> <work-dir> [plugins per system, default 40] [seed]
+ *   list.txt: public marketplaces to pick from, one owner/name on each line
  *
  * Three systems. Only the first is the real thing when run on Linux; the others
  * copy what differs there: Git's Windows line endings, missing program bits and
@@ -13,7 +14,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const [db, work, per = '40', seed = '1'] = process.argv.slice(2);
+const [names, work, per = '40', seed = '1'] = process.argv.slice(2);
 const BIN = fileURLToPath(new URL('../bin/sigistry.mjs', import.meta.url));
 let s = Number(seed);
 const rnd = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
@@ -25,8 +26,7 @@ const sh = (cmd, args, env, ms = 90000) => new Promise((ok) => {
   c.on('close', (code) => { clearTimeout(t); ok({ code, out }); });
 });
 
-const rows = fs.readdirSync(db).filter((n) => /^..\.jsonl$/.test(n)).flatMap((n) => fs.readFileSync(path.join(db, n), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))).filter((r) => r.v);
-const repos = [...new Set(rows.filter((r) => !r.r.includes('://') && r.c < 1500).map((r) => r.r))].sort();
+const repos = fs.readFileSync(names, 'utf8').split('\n').filter(Boolean).sort();
 for (let i = repos.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [repos[i], repos[j]] = [repos[j], repos[i]]; }
 
 const systems = {
@@ -60,13 +60,14 @@ async function one(name, sys) {
   const pre = path.join(work, `${name}.mjs`);
   fs.writeFileSync(pre, sys.platform ? `Object.defineProperty(process, 'platform', { value: ${JSON.stringify(sys.platform)} });` : '');
   fs.mkdirSync(path.join(home, 'project'), { recursive: true });
-  const r = await sh(process.execPath, ['--import', pre, BIN, 'check', '--json', '--no-save', '--db', db, '--home', home, '--project', path.join(home, 'project')], env);
+  const r = await sh(process.execPath, ['--import', pre, BIN, 'check', '--json', '--no-save', '--home', home, '--project', path.join(home, 'project')], env, 300000);
   const j = JSON.parse(r.out);
   fs.writeFileSync(path.join(work, `${name}.json`), r.out);
   const alarms = j.results.filter((x) => ['changed', 'unreadable'].includes(x.status));
     // Packages that Claude Code itself installs are a notice. Any other added file here would be a mistake.
   for (const x of j.results.filter((x) => x.status === 'extra')) if (!x.files.every((f) => f.startsWith('node_modules/ '))) alarms.push(x);
   for (const a of alarms) console.log('  ', a.id, a.source?.repo, a.commit, a.status, a.detail, (a.files ?? []).slice(0, 4).join(', '));
+  for (const x of j.results.filter((x) => x.kind === 'plugin' && ['unconfirmed', 'unreached'].includes(x.status))) console.log('   not confirmed:', x.id, x.detail);
   console.log(name, JSON.stringify(j.summary), 'alarms', alarms.length);
   return alarms.length;
 }
