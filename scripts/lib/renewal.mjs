@@ -49,7 +49,7 @@ function fetchCommits(remote, commits) {
 
 /** What the author's commit messages say about the files that matter. A bonus:
  * without the history the renewal is still complete. */
-function authorNotes(remote, from, head, files, max = 6) {
+function authorNotes(remote, from, head, files, max = 5) {
   if (!files.length) return [];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'renew-log-'));
   try {
@@ -59,7 +59,10 @@ function authorNotes(remote, from, head, files, max = 6) {
       env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
       timeout: 60000,
     });
-    return [...new Set(log.split('\n').filter(Boolean))].slice(0, max);
+    // Fixes and features say more than chores.
+    const weight = (t) => (/^(feat|fix|security|perf)|!:|security|breaking/i.test(t) ? 0 : /^(docs|chore|ci|test|build|style|release|bump)|^merge/i.test(t) ? 2 : 1);
+    const all = [...new Set(log.split('\n').filter(Boolean))].sort((x, y) => weight(x) - weight(y));
+    return all.length > max ? [...all.slice(0, max), `and ${all.length - max} more commits`] : all;
   } catch {
     return [];
   } finally {
@@ -92,28 +95,42 @@ function runChecks(gitDir, commit, folder, entry) {
 }
 
 // What a reviewer should read first.
+const NOISE = /\.(svg|png|jpe?g|gif|lock)$|(^|\/)(sbom[^/]*|CITATION\.cff|codemeta\.json|package-lock\.json)$/i;
 const RANK = [/(^|\/)(plugin\.json|\.mcp\.json|hooks\.json)$/, /(^|\/)(skills|commands|agents|hooks)\//, /\.(sh|bash|zsh|mjs|cjs|js|ts|py|rb|ps1)$/, /\.(md|json|toml|ya?ml|txt)$/i];
 const rank = (p) => (RANK.findIndex((re) => re.test(p)) + RANK.length + 1) % (RANK.length + 1);
 
 /** Text diff of what matters, most important files first, short enough to read in place. */
 function excerpt(gitDir, from, to, result, maxLines = 120, maxChars = 12000) {
-  const files = result.files.filter((f) => f.matters && !/\.(svg|png|jpe?g|gif|lock)$/i.test(f.path)).map((f) => f.path);
-  const lines = [];
+  const files = result.files.filter((f) => f.matters && !NOISE.test(f.path)).map((f) => f.path);
+  const blocks = []; // one per file
   for (let r = 0; r <= RANK.length; r++) {
     const group = files.filter((p) => rank(p) === r).slice(0, 200);
     if (!group.length) continue;
     const text = git(gitDir, ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '-M40', '-U1', from, to, '--', ...group.map((f) => `:(literal)${f}`)]);
-    lines.push(...text.trimEnd().split('\n').filter((l) => l && !/^(index |similarity |dissimilarity |new file |deleted file |old mode |new mode |diff --git )/.test(l)));
+    for (const block of text.trimEnd().split(/^diff --git .*$/m)) {
+      const lines = block.split('\n').filter((l) => l && !/^(index |similarity |dissimilarity |new file |deleted file |old mode |new mode |rename )/.test(l));
+      if (lines.length) blocks.push(lines);
+    }
   }
-  if (!lines.length) return null;
+  const total = blocks.reduce((n, l) => n + l.length, 0);
+  if (!total) return null;
+  // Every file gets a share, so that a long one cannot hide the rest.
+  const share = Math.max(12, Math.floor(maxLines / blocks.length));
+  let spare = maxLines - blocks.reduce((n, l) => n + Math.min(l.length, share), 0);
   const shown = [];
   let size = 0;
-  for (const line of lines.slice(0, maxLines)) {
-    // eslint-disable-next-line no-control-regex
-    const clean = line.slice(0, 300).replace(/[\u0000-\u0008\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069]/g, '\ufffd');
-    if ((size += clean.length + 1) > maxChars) break;
-    shown.push(clean);
+  for (const lines of blocks) {
+    const extra = Math.max(0, Math.min(lines.length - share, spare));
+    spare -= extra;
+    for (const line of lines.slice(0, share + extra)) {
+      // eslint-disable-next-line no-control-regex
+      const safe = line.replace(/[\u0000-\u0008\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069]/g, '\ufffd');
+      const clean = safe.length > 300 ? safe.slice(0, 285) + ' [line cut]' : safe;
+      if ((size += clean.length + 1) > maxChars || shown.length >= maxLines) break;
+      shown.push(clean);
+    }
   }
+  const lines = { length: total };
   return { text: shown.join('\n'), cut: lines.length - shown.length };
 }
 
@@ -157,6 +174,8 @@ export function analyse({ repo, remote, head, members }) {
         wasVersion: entry.version,
         next,
         // Claude Code offers no update while the version stays the same.
+        // The author moved the repository: the listing should follow.
+        newHome: typeof manifest.repository === 'string' && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/.test(manifest.repository) && !entry.source.url.toLowerCase().startsWith(manifest.repository.toLowerCase().replace(/\/$|\.git$/g, '')) ? manifest.repository : null,
         heldBack: touched && version === entry.version,
         notes: authorNotes(remote, from, head, result.files.filter((f) => f.matters).map((f) => f.path)),
         excerpt: excerpt(dir, from, head, result, Math.ceil(120 / members.length), Math.ceil(30000 / members.length)),
@@ -175,10 +194,10 @@ export const branchFor = (repo) => `renew/${repo.toLowerCase()}`;
 function section(r, repo, alone) {
   const out = [];
   const ignored = r.files.filter((f) => !f.matters);
-  const heading = r.verdict === 'unrelated' ? `**Nothing ${r.name} uses has changed.**` : `**${r.name} changed.**`;
+  const heading = r.verdict === 'unrelated' ? `**Nothing found that affects ${r.name}.**` : `**${r.name} changed.**`;
   if (!alone) out.push(`### ${r.name}`, '');
   if (r.verdict === 'unrelated') {
-    out.push(`${heading} ${plural(r.files.length, 'file')} changed in its repository, and the plugin loads or uses none of ${r.files.length === 1 ? 'it' : 'them'}.`);
+    out.push(`${heading} ${plural(r.files.length, 'file')} changed in its repository, and no link from the plugin to ${r.files.length === 1 ? 'it' : 'any of them'} was found.`);
   } else if (r.verdict === 'blocked') {
     out.push(`**${r.name} cannot be renewed:** ${plain(r.problem)}.`);
   } else {
@@ -202,6 +221,7 @@ function section(r, repo, alone) {
   }
   if (r.heldBack)
     out.push('', `The version is still ${plain(r.version ?? 'not set')}, so people who already installed it keep their old copy until the author raises it.`);
+  if (r.newHome) out.push('', `The author now gives another address for the repository: ${plain(r.newHome)}. This pull request does not change the address in the listing.`);
   if (r.excerpt?.text) {
     const more = r.excerpt.cut ? `\n\n${plural(r.excerpt.cut, 'more line')} in the full comparison.` : '';
     out.push('', '<details><summary>Changed lines</summary>', '', fence(r.excerpt.text, 'diff') + more, '', '</details>');
@@ -237,7 +257,7 @@ export function plan({ repo, head, results }) {
   if (ready.length) {
     const changed = ready.filter((r) => r.verdict !== 'unrelated');
     const what = !changed.length
-      ? 'nothing it uses changed'.replace('it uses', ready.length > 1 ? 'they use' : 'it uses')
+      ? `nothing found that affects ${ready.length > 1 ? 'them' : 'it'}`
       : changed.length === ready.length
         ? 'changes to review'
         : `changes to review in ${names(changed)}`;
@@ -250,7 +270,7 @@ export function plan({ repo, head, results }) {
   if (stuck.length)
     out.issue = {
       title: `Cannot renew ${names(stuck)} yet`,
-      body: text(stuck, 'There is nothing to approve. The badge stays outdated until the author fixes this; the daily check then opens a pull request by itself.'),
+      body: text(stuck, 'There is nothing to approve yet, and the badge stays outdated. If the finding is right, the author has to push a fix; the next daily check then opens a pull request by itself. If a check is wrong, change its rule here.'),
     };
   return out;
 }

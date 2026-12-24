@@ -60,14 +60,20 @@ function readable(file, text) {
   let out = text;
   if (/\.json$/i.test(file) && text.includes('\\u')) out += '\n' + JSON.stringify(parse(text) ?? '');
   if (/%[0-9a-f]{2}/i.test(text)) out += '\n' + text.replace(/(?:%[0-9a-f]{2})+/gi, (m) => { try { return decodeURIComponent(m); } catch { return m; } });
-  return out.replace(/[^\n]{1000}/g, '$&\n');
+  if (/\\[\w.]/.test(text) && /\w\\\w|\.\.\\/.test(text)) out += '\n' + text.replace(/\\+/g, '/'); // Windows paths
+  // The pieces overlap, so that no path is cut in two.
+  return out.replace(/[^\n]{1000}/g, (m) => `${m}\n${m.slice(-300)}`);
 }
 
 // Files nobody loads or runs: they describe or test the project.
-const isReadme = (p) => /^readme[^/]*$/i.test(basename(p));
+const isProse = (p) => !basename(p).includes('.') || /\.(md|mdx|markdown|txt|rst|adoc)$/i.test(p);
+const isReadme = (p) => /^readme/i.test(basename(p)) && isProse(p);
 const isDocOrCi = (p) =>
-  isReadme(p) || /^(changelog|changes|history)[^/]*$/i.test(basename(p)) || /(^|\/)\.github\//.test(p);
+  isReadme(p) || (/^(changelog|changes|history)([._-]|$)/i.test(basename(p)) && isProse(p)) || /(^|\/)\.github\//.test(p);
+/** In the plugin's folder only the ones at its root: commands/readme.md is a command. */
+const isOwnDoc = (rel) => /^\.github\//.test(rel) || (!rel.includes('/') && isDocOrCi(rel));
 const isCi = (p) => /(^|\/)\.github\/(workflows|ISSUE_TEMPLATE)\//.test(p);
+const isLicence = (p) => /licen[cs]e|copying|copyright|^notice/i.test(basename(p)) && isProse(p);
 const isTest = (p) => /(^|\/)(tests?|__tests__)\//i.test(p);
 
 // Names so common that a mention almost always means the user's own file. Only a
@@ -86,9 +92,35 @@ const FETCHES =
 // Code that can go online or fetch a repository. The address may be put together
 // from pieces, so no search of the text can prove that it leads elsewhere.
 const ONLINE =
-  /\b(urllib|urlopen|httpx|aiohttp|http\.client|ftplib|pycurl|XMLHttpRequest|axios|undici|node-fetch|WebSocket|Net::HTTP|open-uri|HTTParty|Faraday|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|WebClient)\b|\b(import|from)\s+(requests|socket)\b|\brequests\.\w+\s*\(|["'](got|https?-proxy|ky|superagent|request|needle)["']|\/dev\/tcp\/|\bfetch\s*\(|\bhttps?\.(get|request)\b|(?:require\(|from |import )\s*["'](?:node:)?https?["']|\b(curl|wget|aria2c)\b[ "',[\]]+\S|\bgh\b[ "',[\]]+(api|repo|release|gist|extension)|(?<![.\w/-])git["', ]+(?:-\S+["', ]+(?:[^\s"',-]\S*["', ]+)?){0,4}(clone|fetch|pull|archive|submodule|remote|ls-remote)\b|raw\.githubusercontent|api\.github|jsdelivr|unpkg|codeload/i;
+  /\b(urllib\d?|urlopen|httpx|aiohttp|http\.client|ftplib|pycurl|XMLHttpRequest|axios|undici|node-fetch|WebSocket|Net::HTTP|open-uri|HTTParty|Faraday|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|WebClient)\b|\b(import|from)\s+(requests|socket)\b|\brequests\.\w+\s*\(|["'](got|https?-proxy|ky|superagent|request|needle)["']|\/dev\/tcp\/|\bfetch\s*\(|\bhttps?\.(get|request)\b|(?:require\(|from |import )\s*["'](?:node:)?https?["']|\b(curl|wget|aria2c)\b[ "',[\]]+\S|\bgh\b[ "',[\]]+(api|repo|release|gist|extension)|(?<![.\w/-])git["', ]+(?:-\S+["', ]+(?:[^\s"',-]\S*["', ]+)?){0,4}(clone|fetch|pull|archive|submodule|remote|ls-remote)\b|raw\.githubusercontent|api\.github|jsdelivr|unpkg|codeload/i;
+const COMMON_DIR = /^(src|lib|test|tests|docs?|dist|build|out|bin|scripts|node_modules|public|assets|app|components|examples?|skills|commands|agents|hooks|plugins)$/i;
 const HARMLESS_BINARY = /\.(png|jpe?g|gif|webp|avif|ico|icns|bmp|pdf|woff2?|ttf|otf|eot|mp[34]|m4a|wav|ogg|webm|mov)$/i;
-const isCode = (p) => /\.(sh|bash|zsh|fish|mjs|cjs|jsx?|tsx?|py|pyw|rb|pl|php|lua|go|rs|ps1|bat|cmd|json|toml|ya?ml)$/i.test(p) || /(^|\/)bin\//.test(p) || !basename(p).includes('.');
+const isCode = (p) => /\.(sh|bash|zsh|fish|mjs|cjs|mts|cts|jsx?|tsx?|py|pyw|rb|pl|php|lua|go|rs|ps1|bat|cmd|json|toml|ya?ml)$/i.test(p) || /(^|\/)bin\//.test(p) || !basename(p).includes('.');
+
+// Code that puts together the commands it runs: what those are, nobody can tell.
+const BUILT = /\beval\s*(?:\((?!\?)|["'$`])|\beval\s+\w+\s*$|\bexec\s*\(|\bFunction\s*\(|base64\s+(-d|-D|--decode)|b64decode|\batob\s*\(|\$\{\w+\}[a-z]+\s+["'$-]/m;
+
+// Commands in a README that people are told to run.
+const COMMAND = /\b(curl|wget|git|npx|bunx|uvx|uv|pipx?|pip3|npm|pnpm|yarn|cargo|go|brew|gem|docker|podman|make|bash|sh|zsh|sudo|source|chmod|python3?|node|powershell|iwr|irm)\s+\S/i;
+
+/** What a README has people run (programs, packages, addresses) and its licence lines. */
+function actsOn(text) {
+  const out = new Set();
+  const lines = (text ?? '').split('\n');
+  lines.forEach((l, i) => {
+    if (/licen[cs]e/i.test(l)) for (const x of [l, ...(/^#/.test(l) ? lines.slice(i + 1, i + 8) : [])]) out.add(x.replace(/!?\[[^\]]*\]\([^)]*\)/g, '').replace(/\W+/g, ' ').trim());
+  });
+  const code = [...(text ?? '').matchAll(/```[^\n]*\n([\s\S]*?)```|`([^`\n]+)`/g)].map((m) => m[1] ?? m[2]).join('\n');
+  for (const part of code.split(/\n|\|\|?|&&|;/)) {
+    const words = part.trim().replace(/^[$>]\s*/, '').split(/\s+/).filter((w) => w && !w.startsWith('-'));
+    if (!COMMAND.test(part)) continue;
+    words.forEach((w, i) => {
+      if (i === 0 || w.includes('/') || /^(install|add|npx|bunx|uvx|run|exec|clone|pull|tap|get|make|python3?|node|bash|sh|sudo)$/.test(words[i - 1])) out.add(w);
+    });
+  }
+  out.delete('');
+  return out;
+}
 
 // ---------------------------------------------------------------------------
 // Where the plugin lives
@@ -117,12 +149,18 @@ export function locatePlugin(snap, path, name) {
 // ---------------------------------------------------------------------------
 
 /** Programs and packages that the repository builds, with the files that go into them. */
-function packagesIn(snap, folder) {
+function packagesIn(snap, folder, owner) {
   const out = [];
   for (const p of Object.keys(snap.files)) {
     if (folder && inside(p, folder)) continue;
     const base = basename(p);
     const names = [];
+    if (/^(.*\.)?(dockerfile|containerfile)(\..*)?$|^(docker-)?compose[\w.-]*\.ya?ml$/i.test(base)) {
+      const dir = dirname(p);
+      const image = /compose/i.test(base) ? null : new RegExp(`(ghcr\\.io/|docker\\.io/|\\b(docker|podman|nerdctl|image)\\b[\\s\\S]{0,300}["'\\s])${escapeRe(owner)}/`, 'i');
+      out.push({ manifest: p, names: image ? [] : [base], image, holds: (f) => inside(f, dir) && !isDocOrCi(f) && !isTest(f) });
+      continue;
+    }
     const text = /^(package\.json|pyproject\.toml|setup\.(py|cfg)|Cargo\.toml|go\.mod|composer\.json|deno\.json|jsr\.json|action\.ya?ml)$|\.(gemspec|csproj)$/.test(base)
       ? snap.read(p)
       : null;
@@ -131,9 +169,12 @@ function packagesIn(snap, folder) {
       const j = parse(text) ?? {};
       if (j.name) names.push(j.name);
       if (j.bin && typeof j.bin === 'object') names.push(...Object.keys(j.bin));
+      else if (typeof j.bin === 'string' && j.name) names.push(basename(j.name));
     } else if (base === 'go.mod') {
       const m = text.match(/^module\s+(\S+)/m);
       if (m) names.push(m[1], basename(m[1]));
+      const root = dirname(p) ? dirname(p) + '/' : '';
+      for (const f of Object.keys(snap.files)) if (f.startsWith(root + 'cmd/')) names.push(f.slice(root.length + 4).split('/')[0].replace(/\.go$/, ''));
     } else {
       for (const m of text.matchAll(/^\s*(?:\w+\.)?name\s*=\s*["']([^"']+)["']/gm)) names.push(m[1]);
       for (const m of text.matchAll(/\bname\s*=\s*["']([^"']+)["']/g)) names.push(m[1]);
@@ -162,14 +203,16 @@ function packagesIn(snap, folder) {
   return out;
 }
 
-/** Text with the "where this project lives" fields blanked: they are labels, not use. */
+const LABELS = ['homepage', 'repository', 'bugs', 'author', 'name', '$schema', 'supportUrl', 'documentationUrl', 'privacyPolicyUrl', 'termsOfServiceUrl'];
+
+/** Text without the "where this project lives" fields and install lines: they are labels, not use. */
 function activeText(rel, text) {
-  if (/(^|\/)\.[\w-]+-plugin\/plugin\.json$|^plugin\.json$/.test(rel))
-    return text.replace(/"(homepage|repository|url|bugs|author|name|\$schema|supportUrl|documentationUrl|privacyPolicyUrl|termsOfServiceUrl)"\s*:\s*"[^"]*"/g, '""');
-  return text
-    .split('\n')
-    .filter((l) => !/plugin(s)? (marketplace add|install)\b/.test(l))
-    .join('\n');
+  if (/(^|\/)\.[\w-]+-plugin\/plugin\.json$|^plugin\.json$/.test(rel)) {
+    const j = parse(text);
+    if (!j || typeof j !== 'object') return text;
+    return JSON.stringify(Object.fromEntries(Object.entries(j).filter(([k]) => !LABELS.includes(k))), null, 1);
+  }
+  return isProse(rel) ? text.replace(/(?:\/|\bclaude )?\bplugins? (marketplace add|install)\s+[^\s`]+/g, '') : text;
 }
 
 /**
@@ -191,11 +234,25 @@ export function outsideUse(snap, folder, { name, repo }) {
       .map((s) => String(s ?? '').match(/(?:^|github\.com[/:])([\w.-]+\/[\w.-]+?)(?:\.git)?(?:[/#?].*)?$/)?.[1])
       .filter(Boolean)
   );
-  const packages = packagesIn(snap, folder);
-  const siblings = outside
+  const hosts = uniq(
+    [manifest.homepage, ...paths.filter((p) => basename(p) === 'CNAME').map((p) => `https://${(snap.read(p) ?? '').trim()}`)]
+      .map((u) => String(u ?? '').match(/^https?:\/\/(?:www\.)?([\w.-]+\.[a-z]{2,})/i)?.[1]?.toLowerCase())
+      .filter((h) => h && !/(^|\.)(github\.com|gitlab\.com|npmjs\.com|pypi\.org)$/.test(h))
+  );
+  const related = uniq([...repo.split('/'), name].map((w) => w.toLowerCase().replace(/[^a-z0-9]/g, ''))).filter((w) => w.length > 3);
+  const packages = packagesIn(snap, folder, repo.split('/')[0]);
+  // What the other plugins of the repository are called, and what they offer.
+  const offers = (dir) => paths.filter((p) => inside(p, dir) && /^(skills|commands|agents)\//.test(relTo(p, dir)) && !inside(p, folder));
+  const offered = (p, dir) => relTo(p, dir).match(/^skills\/(?:.+\/)?([^/]+)\/SKILL\.md$|^(?:commands|agents)\/(?:.+\/)?([^/]+)\.md$/)?.slice(1).find(Boolean);
+  const ownOffers = new Set(own.map((p) => offered(p, folder)).filter(Boolean));
+  const found = outside
     .filter((p) => /(^|\/)\.claude-plugin\/plugin\.json$/.test(p))
-    .map((p) => ({ dir: dirname(dirname(p)), name: parse(snap.read(p) ?? '')?.name }))
-    .filter((s) => s.name && s.name !== name && s.dir);
+    .map((p) => ({ dir: dirname(dirname(p)), name: parse(snap.read(p) ?? '')?.name }));
+  for (const e of parse(snap.read('.claude-plugin/marketplace.json') ?? '')?.plugins ?? [])
+    if (typeof e?.source === 'string' && e.source.startsWith('.')) found.push({ dir: join('', e.source) ?? '', name: e.name });
+  const siblings = found
+    .filter((x) => typeof x.name === 'string' && x.name !== name && x.dir !== folder)
+    .map((x) => ({ ...x, files: offers(x.dir), parts: uniq(offers(x.dir).map((p) => offered(p, x.dir)).filter((n) => n && n.length > 2 && !ownOffers.has(n))) }));
 
   const index = outside.map((p) => {
     const low = p.toLowerCase();
@@ -221,6 +278,7 @@ export function outsideUse(snap, folder, { name, repo }) {
     const parts = target.split('/');
     for (let i = 1; i <= parts.length && hops < 10; i++) {
       const at = parts.slice(0, i).join('/');
+      if (snap.files[at]?.mode === SUBMODULE) return use(at, reason);
       if (snap.files[at]?.mode !== SYMLINK) continue;
       use(at, reason);
       const next = join(dirname(at), [(snap.read(at) ?? '').trim(), ...parts.slice(i)].join('/'));
@@ -232,6 +290,53 @@ export function outsideUse(snap, folder, { name, repo }) {
     else for (const p of inDir.get(target) ?? []) use(p, reason);
   };
 
+  const byStem = new Map(index.map((x) => [x.stem, x.p]));
+  const ownDirs = new Set(own.map((p) => dirname(relTo(p, folder)).toLowerCase()));
+
+  /** The file's path, its folder, or its distinctive name, written anywhere in the text. */
+  const scanWords = (file, text, from, isManifest) => {
+    const lower = text.toLowerCase();
+    const words = wordsOf(text);
+    const local = inside(file, folder);
+    const has = (n) => (PLAIN_NAME.test(n) ? words.has(n) : lower.includes(n));
+    if (/\bmake\s+\w/.test(text)) for (const { p, base } of index) if (base === 'makefile') use(p, `${file} runs make`);
+    for (const [token] of text.matchAll(/[\w@.+~/-]+/g)) {
+      if (!token.includes('/')) continue;
+      const dir = token.replace(/^(\.?\/)+|[/.]+$/g, '');
+      const deep = dir.includes('/') || (/\/$/.test(token) && !COMMON_DIR.test(dir));
+      if (!isManifest && deep && inDir.has(dir) && !ownDirs.has(dir.toLowerCase())) useTree(dir, `${file} points to the folder ${dir}`);
+      if (token.startsWith('./')) {
+        const target = join(dirname(file), token);
+        const hit = target && (snap.files[target] ? target : byStem.get(target.toLowerCase()));
+        if (hit && !inside(hit, folder)) use(hit, `${file} loads it`);
+      }
+    }
+    for (const { p, low, base, stem, dotted } of index) {
+      if (used.has(p) || ((isManifest || !local) && (isTest(p) || (isManifest && isDocOrCi(p))))) continue;
+      const named = has(base);
+      if (!named && !(stem && (has(basename(stem)) || words.has(dotted)))) continue;
+      // "scripts/x.sh" is the plugin's own file when it has one by that path.
+      if (local && snap.files[`${folder}/${p}`]) continue;
+      if (named && low.includes('/') && lower.includes(low)) use(p, from);
+      else if (stem.includes('/') && stem.length > 6 && (words.has(dotted) || lower.includes(stem))) use(p, from);
+      else if (named && !GENERIC.has(base) && !ownNames.has(base)) use(p, from);
+      else if (!local && dirname(file) !== '' && dirname(p) === dirname(file)) use(p, from);
+      // "the AGENTS.md at the root of the repository" may be ours.
+      else if (named && !low.includes('/') && local && !ownNames.has(base) && lower.split('\n').some((l) => l.includes(base) && /\b(root|repo|repository)\b/.test(l))) use(p, from);
+    }
+  };
+
+  /** Code that finds the repository by counting folders upwards. */
+  const climbInCode = (file, text) => {
+    const depth = inside(file, folder) ? relTo(file, folder).split('/').length - 1 : -1;
+    const ups = [
+      ...[...text.matchAll(/parents\[(\d+)\]/g)].map((m) => Number(m[1])),
+      ...[...text.matchAll(/(?:\.parent\b){2,20}/g)].map((m) => m[0].length / 7 - 1),
+      ...[...text.matchAll(/(?:dirname["']?\s*\(?\s*["']?(?:\$\()?\s*(?:os\.path\.|path\.)?){2,20}/g)].map((m) => m[0].split('dirname').length - 2),
+    ];
+    if (ups.some((n) => n > depth) || /show-toplevel[^\n]{0,20}\//.test(text)) useTree('', `${file} reaches the repository root`);
+  };
+
   const scan = (file, raw, readme) => {
     const text = readable(file, activeText(folder && inside(file, folder) ? relTo(file, folder) : file, raw));
     const lines = text.split('\n');
@@ -239,26 +344,32 @@ export function outsideUse(snap, folder, { name, repo }) {
 
     // Packages first: a README saying "pip install x" is a real dependency.
     for (const pkg of packages) {
-      const hit = pkg.names.some((n) => {
+      const hit = pkg.image?.test(text) || pkg.names.some((n) => {
         const e = escapeRe(n);
         const runs = new RegExp(
           `\\b(npx|bunx|uvx|uv|pipx?|pip3|npm|pnpm|yarn|cargo|go|brew|gem|docker|composer|deno|jsr|python3? -m|import|from|require|uses:)\\b[^\\n]*(?<![\\w-])${e}(?![\\w-])` +
-            `|(^|[\`$>("']\\s*)${e}\\s+(-|[a-z])|"command"\\s*:\\s*"${e}"|\`${e}\``,
+            `|(^\\s*|[\`$>("']\\s*|\\b(exec|if|then|do|sudo|nohup|time)\\s+|[;|&]\\s*)${e}\\s+(-|[a-z])|"command"\\s*:\\s*"${e}"|\`${e}\``,
           'im'
         );
         return n === name || readme ? runs.test(text) : mentions(text, n);
       });
       if (hit) for (const p of pkg.files ??= outside.filter(pkg.holds)) use(p, `part of the program built from ${pkg.manifest}, which ${file} runs or installs`);
     }
-    if (readme) return;
+    // Of a README only the commands count; the rest describes.
+    if (readme) return scanWords(file, lines.filter((l) => COMMAND.test(l)).join('\n'), from, false);
 
-    if (isCode(file) && !isTest(file) && ONLINE.test(text))
+    const servers = [...text.matchAll(/"url"\s*:\s*"https?:\/\/([^"/]+)/g)].map((m) => m[1].toLowerCase().replace(/[^a-z0-9.]/g, ''));
+    if (inside(file, folder) && /\.mcp\.json$|plugin\.json$/.test(file) && servers.some((u) => related.some((w) => u.includes(w))))
+      broad.push([(p) => !isDocOrCi(p) && !isTest(p), `${file} connects to a server that may be built from it`]);
+    if (isCode(file) && BUILT.test(text)) broad.push([(p) => !isCi(p), `${file} puts together the commands it runs, and may use this one`]);
+    else if (/!`[^`\n]*\b(curl|wget|gh|git)\b/.test(text) || (isCode(file) && ONLINE.test(text)))
       broad.push([(p) => !isCi(p), `${file} can download files, and may fetch this one`]);
 
     // Relative paths that climb out of the folder.
     const bases = uniq([dirname(file), inside(file, folder) ? folder : dirname(file)]);
     const climbs = [
-      ...[...text.matchAll(/[\w@.+~/-]+/g)].map((m) => m[0].replace(/^\/+/, '')).filter((t) => /(^|\/)\.\.(\/|$)/.test(t)),
+      // "$HERE/../x" climbs from wherever $HERE is, which is the script or the plugin.
+      ...[...text.replace(/\$(?:env:)?\w+(?=\/)|%~dp0/g, '').matchAll(/[\w@.+~/-]+/g)].map((m) => m[0].replace(/^\/+/, '')).filter((t) => /(^|\/)\.\.(\/|$)/.test(t)),
       ...[...text.matchAll(/(["'])\.\.\1(?:\s{0,3}[,/+]\s{0,3}(["'])[^"'\n]{1,200}\2){0,20}/g)].map((m) =>
         [...m[0].matchAll(/["']([^"']+)["']/g)].map((q) => q[1]).join('/')
       ),
@@ -277,22 +388,10 @@ export function outsideUse(snap, folder, { name, repo }) {
     // A build manifest lists its files and addresses for the package index.
     const isManifest = packages.some((pkg) => pkg.manifest === file);
 
-    // The file's path, or its distinctive name, written anywhere in the text.
+    scanWords(file, text, from, isManifest);
+    if (isCode(file)) climbInCode(file, text);
+
     const lower = text.toLowerCase();
-    const words = wordsOf(text);
-    const local = inside(file, folder);
-    const has = (name) => (PLAIN_NAME.test(name) ? words.has(name) : lower.includes(name));
-    for (const { p, low, base, stem, dotted } of index) {
-      if (used.has(p) || ((isManifest || !local) && (isTest(p) || (isManifest && isDocOrCi(p))))) continue;
-      const named = has(base);
-      // "scripts/x.sh" is the plugin's own file when it has one by that path.
-      if (!named && !(stem && (has(basename(stem)) || words.has(dotted)))) continue;
-      if (local && snap.files[`${folder}/${p}`]) continue;
-      if (named && low.includes('/') && lower.includes(low)) use(p, from);
-      else if (stem.includes('/') && stem.length > 6 && (words.has(dotted) || lower.includes(stem))) use(p, from);
-      else if (named && !GENERIC.has(base) && !ownNames.has(base)) use(p, from);
-      else if (!local && dirname(file) !== '' && dirname(p) === dirname(file)) use(p, from);
-    }
 
     // Links back to the repository itself.
     for (const slug of isManifest ? [] : slugs) {
@@ -322,18 +421,26 @@ export function outsideUse(snap, folder, { name, repo }) {
     }
 
     // Other plugins of the same repository that this one calls or needs.
+    const called = (n) => {
+      const word = `(?<![\\w-])[\`"'*]{0,2}/?${escapeRe(n)}[\`"'*]{0,2}`;
+      return new RegExp(`${word}\\s+(plugin|skill|agent|command)\\b|\\b(plugin|skill|agent|command)\\s+${word}(?![\\w-])`, 'i').test(text);
+    };
     for (const s of siblings) {
       const needs = JSON.stringify(manifest.dependencies ?? '').includes(s.name);
-      const word = `(?<![\\w-])[\`"'*]{0,2}${escapeRe(s.name)}[\`"'*]{0,2}`;
-      if (needs || new RegExp(`${word}\\s+(plugin|skill|agent|command)\\b|\\b(plugin|skill|agent|command)\\s+${word}(?![\\w-])`, 'i').test(text) || new RegExp(`(?<![\\w-])${escapeRe(s.name)}:[\\w-]`).test(text)) useTree(s.dir, `belongs to ${s.name}, which the plugin calls`);
+      if (!needs && !called(s.name) && !new RegExp(`(?<![\\w-])${escapeRe(s.name)}:[\\w-]`).test(text) && !s.parts.some(called)) continue;
+      const reason = `belongs to ${s.name}, which the plugin calls`;
+      if (s.dir) useTree(s.dir, reason);
+      else s.files.forEach((p) => use(p, reason));
     }
+
+    // The project's own website or server.
+    for (const host of isManifest ? [] : hosts) if (lower.includes(host)) broad.push([() => true, `${file} uses ${host}, which this project runs`]);
   };
 
   // Always relevant: they decide how every file is checked out, or the licence.
-  const hasLicence = own.some((p) => /^(licen[cs]e|copying)/i.test(relTo(p, folder)));
   for (const p of outside) {
     if (/(^|\/)(\.gitattributes|\.gitmodules|\.lfsconfig)$/.test(p)) used.set(p, 'changes how the plugin files are checked out');
-    if (!hasLicence && /^(licen[cs]e|copying|notice)[^/]*$/i.test(p)) used.set(p, 'the licence the plugin is under');
+    if (isLicence(p) && inside(folder, dirname(p))) used.set(p, 'the licence the plugin is under');
   }
   const start = (p) => {
     const { mode } = snap.files[p];
@@ -341,13 +448,13 @@ export function outsideUse(snap, folder, { name, repo }) {
     const program = isCode(p) || mode === '100755' || /\.(exe|dll|so|dylib|wasm|jar|pyc|node)$/i.test(p);
     if (mode !== SUBMODULE && text === null && (program || (inside(p, folder) && !HARMLESS_BINARY.test(p))))
       broad.push([(q) => !isDocOrCi(q) && !isTest(q), `${p} cannot be read, so it may use anything`]);
-    if (mode === SUBMODULE || text === null || (isTest(p) && !inside(p, folder))) return;
+    if (mode === SUBMODULE || text === null) return;
     if (mode === SYMLINK) {
       const target = text.startsWith('/') ? null : join(dirname(p), text.trim());
       if (target !== null && !inside(target, folder)) useTree(target, `${p} is a link to it`);
       return;
     }
-    scan(p, text, inside(p, folder) && isReadme(p));
+    scan(p, text, inside(p, folder) && isOwnDoc(relTo(p, folder)) && isReadme(p));
   };
   own.forEach(start);
   while (queue.length) start(queue.shift());
@@ -375,25 +482,39 @@ function catalogueIsInert(before, after, p, name) {
 
 const OTHER_TOOL = /^(\.(cursor|codex|gemini|windsurf|copilot)-plugin\/plugin\.json|\.cursor\/)/;
 
+// Code that picks files by pattern or from a variable, so that any file may be meant.
+const HERE = /ROOT\b|__dirname|__file__|import\.meta|BASH_SOURCE|\$0|PSScriptRoot/;
+const PICKS = /[/"\w]\*(?:["'\s);]|$)|\brglob\b|\bglob\b|readdir|listdir|scandir|os\.walk|\bfind\s+["']?\$|\.\$[\w{(]|\*\.(?:md|svg|png|txt)/gm;
+
 /** Files in the plugin's folder that nothing loads, unless the plugin itself
- * refers to them. texts: [{ rel, text, words }] of everything it does load. */
+ * refers to them. texts: [{ rel, text, words, link }] of everything it does load. */
 function inertInside(rel, texts) {
-  const picture = OTHER_TOOL.test(rel) || /\.(svg|png|jpe?g|gif|webp|ico)$/i.test(rel);
+  const image = /\.(svg|png|jpe?g|gif|webp|ico)$/i.test(rel);
+  const picture = OTHER_TOOL.test(rel) || image;
   const ci = /^\.github\//.test(rel);
-  if (!picture && !ci && (rel.includes('/') || !isDocOrCi(rel))) return false;
-  const base = basename(rel).toLowerCase();
-  const ext = base.slice(base.lastIndexOf('.'));
-  const dir = dirname(rel).toLowerCase();
+  if (!picture && !ci && !isOwnDoc(rel)) return false;
+  if (image && /^(skills|commands|agents)\//.test(rel)) return false; // read together with the skill
+  const low = rel.toLowerCase();
+  const base = basename(low);
+  const ext = base.includes('.') ? '*' + base.slice(base.lastIndexOf('.')) : null;
+  const dirs = [];
+  for (let d = dirname(low); d; d = dirname(d)) dirs.push(d);
   // In prose, "README.md" alone means the user's README; a path to ours means ours.
   const pointed = new RegExp(`(PLUGIN_ROOT\\}?["']?/|\\.\\.?/|\\]\\()${escapeRe(rel)}`, 'i');
   return !texts.some((t) => {
-    const prose = /\.(md|txt)$/i.test(t.rel);
-    if (t.text.toLowerCase().includes(rel.toLowerCase()) && (rel.includes('/') || !prose || pointed.test(t.text))) return true;
-    if (!prose && t.text.includes('*' + ext)) return true;
-    if (picture) return t.words.has(base) || (dir && t.words.has(basename(dir)));
-    return ci && ((!GENERIC.has(base) && t.words.has(base)) || t.text.includes(dir + '/') || t.text.includes(dir));
+    const text = t.text.toLowerCase();
+    if (t.rel === '.claude-plugin/plugin.json' && /"(skills|commands|agents|hooks)":\s*(\[\s*)?"\.?\/?"/.test(text)) return true;
+    const firm = t.link || !isProse(t.rel);
+    if (firm && !t.rel.endsWith('.json') && [...t.text.matchAll(PICKS)].some((m) => HERE.test(t.text.slice(Math.max(0, m.index - 300), m.index + 300)))) return true;
+    if (firm && ((ext && text.includes(ext)) || (/\.(sh|bash|zsh)$/.test(t.rel) && /\$\{?\w+\}?["']?\/\w*\*/.test(t.text)))) return true;
+    if (text.includes(low) && (rel.includes('/') || firm || t.rel === 'SKILL.md' || pointed.test(t.text))) return true;
+    // A folder above it: ".cursor/skills" always, ".github" only in code or a link.
+    if (dirs.some((d) => (d.includes('/') ? text.includes(d) : firm && (t.words.has(d) || text.includes(d + '/'))))) return true;
+    return (picture || ci) && !GENERIC.has(base) && t.words.has(base);
   });
 }
+
+const news = (was, now) => [...now].some((x) => !was.has(x));
 
 /**
  * Compares two snapshots for one plugin.
@@ -418,10 +539,10 @@ export function compare({ before, after, path, name, repo }) {
     [after, now.folder],
   ].flatMap(([s, folder]) =>
     Object.keys(s.files)
-      .filter((p) => inside(p, folder) && !isDocOrCi(relTo(p, folder)) && !OTHER_TOOL.test(relTo(p, folder)))
-      .map((p) => ({ rel: relTo(p, folder), text: s.read(p) }))
+      .filter((p) => inside(p, folder) && !isOwnDoc(relTo(p, folder)) && !OTHER_TOOL.test(relTo(p, folder)))
+      .map((p) => ({ rel: relTo(p, folder), text: s.read(p), link: s.files[p].mode === SYMLINK }))
       .filter((t) => t.text !== null)
-      .map((t) => ({ rel: t.rel, text: readable(t.rel, t.text) }))
+      .map((t) => ({ ...t, text: readable(t.rel, activeText(t.rel, t.text)) }))
       .map((t) => ({ ...t, words: wordsOf(t.text) }))
   );
   // Tests count only when something the plugin loads refers to them.
@@ -435,8 +556,10 @@ export function compare({ before, after, path, name, repo }) {
     if (inBefore || inAfter) {
       const rel = relTo(p, inAfter ? now.folder : was.folder);
       const row = { path: p, status, scope: 'plugin' };
-      if (rel === '.claude-plugin/marketplace.json' && catalogueIsInert(before, after, p, name))
+      if (rel === '.claude-plugin/marketplace.json' && !texts.some((t) => t.words.has('marketplace.json')) && catalogueIsInert(before, after, p, name))
         return { ...row, matters: false, reason: "the repository's own catalogue, not used by a Sigistry install" };
+      if (isOwnDoc(rel) && isProse(rel) && !/^\.github/.test(rel) && news(actsOn(before.read(p)), actsOn(after.read(p))))
+        return { ...row, matters: true, reason: 'it has people run something new, or its licence text changed' };
       if (inertInside(rel, texts)) return { ...row, matters: false, reason: 'never loaded: documentation, CI, a picture, or a file for another tool' };
       return { ...row, matters: true, reason: "in the plugin's folder" };
     }
@@ -448,7 +571,7 @@ export function compare({ before, after, path, name, repo }) {
     folder: now.folder || '.',
     moved: !!now.moved,
     files,
-    facts: describe(before, was.folder, after, now.folder, files),
+    facts: describe(before, was.folder, after, now.folder, files, name),
   };
 }
 
@@ -474,6 +597,8 @@ const HOST = /\bhttps?:\/\/([a-z0-9.-]+\.[a-z]{2,})(?=[/:"'\s)`>\]]|$)/gi;
 const INSTALL =
   /\b(npx|bunx|uvx|pipx (?:install|run)|pip3? install|uv (?:pip install|tool install|run)|npm (?:install|i|exec)|pnpm (?:add|dlx)|yarn (?:add|dlx)|cargo install|go install|brew install|gem install|apt(?:-get)? install|docker (?:run|pull)|git clone)\s+[^\s`"'|&;)]*(?:\s+[^\s`"'|&;)]+){0,3}/g;
 
+const TELLING = /\b(never|only (if|when|after)|always|must|do not|don't|ask|confirm|wait for|approval|permission|delete|remove|overwrite|send|POST|upload|install|discard|ignore|verify|check)\b/i;
+
 function profile(snap, folder) {
   const own = Object.keys(snap.files).filter((p) => inside(p, folder)).map((p) => relTo(p, folder));
   const read = (rel) => snap.read((folder ? folder + '/' : '') + rel);
@@ -483,7 +608,9 @@ function profile(snap, folder) {
   const add = (kind, label, rel) => {
     const fm = frontmatter(read(rel));
     const dir = dirname(rel);
+    const mine = kind === 'skill' ? own.filter((p) => inside(p, dir)) : [rel];
     parts[kind][label] = {
+      lines: mine.filter((p) => !/\.svg$/i.test(p)).flatMap((p) => (read(p) ?? '').replace(/^---\r?\n[\s\S]*?\r?\n---/, '').split(/\r?\n/)).map((l) => l.trim()).filter(Boolean),
       ids: kind === 'skill' ? own.filter((p) => inside(p, dir)).map((p) => relTo(p, dir) + id(p)).sort().join() : id(rel),
       description: fm.description ?? '',
       tools: fm['allowed-tools'] ?? fm.tools ?? '',
@@ -516,7 +643,7 @@ function profile(snap, folder) {
 }
 
 /** Facts for the reviewer. more:true means the plugin gained reach and goes first. */
-function describe(before, wasFolder, after, nowFolder, files) {
+function describe(before, wasFolder, after, nowFolder, files, name) {
   const a = profile(before, wasFolder);
   const b = profile(after, nowFolder);
   const facts = [];
@@ -538,11 +665,23 @@ function describe(before, wasFolder, after, nowFolder, files) {
     for (const k of Object.keys(y).filter((k) => x[k])) {
       const notes = [];
       if (x[k].tools !== y[k].tools) notes.push(`tool access went from ${x[k].tools || 'unrestricted'} to ${y[k].tools || 'unrestricted'}`);
-      if (x[k].description !== y[k].description) notes.push(kind === 'skill' ? 'when it starts was reworded' : 'its description was reworded');
-      if (notes.length) say(`The ${kind} ${k}: ${notes.join('; ')}.`, x[k].tools !== y[k].tools);
-      else if (x[k].ids !== y[k].ids) say(`The ${kind} ${k} has edited instructions or files.`);
+      if (x[k].description !== y[k].description) notes.push(kind === 'skill' ? 'the text that tells Claude when to use it changed' : 'its description changed');
+      const plus = y[k].lines.filter((l) => !x[k].lines.includes(l));
+      const minus = x[k].lines.filter((l) => !y[k].lines.includes(l));
+      if (plus.length || minus.length) notes.push(`its instructions changed (${plus.length} new or edited lines, ${minus.length} removed)`);
+      else if (x[k].ids !== y[k].ids && !notes.length) notes.push('its files changed');
+      if (!notes.length) continue;
+      say(`The ${kind} ${k}: ${notes.join('; ')}.`, x[k].tools !== y[k].tools);
+      // The sentences that change what Claude may or must do.
+      const telling = plus.filter((l) => TELLING.test(l) && !/^[`|{}[\]<#]/.test(l)).slice(0, 3);
+      if (telling.length) say(`New in ${k}: ${telling.map((l) => `"${l.length > 170 ? l.slice(0, 167) + '...' : l}"`).join(' ')}`);
     }
   }
+  const same = (key) => JSON.stringify(a[key]) === JSON.stringify(b[key]);
+  const parts = (x) => Object.values(x.parts).flatMap((kind) => Object.entries(kind).map(([k, v]) => k + v.ids + v.description + v.tools)).join();
+  if (!files.some((f) => f.scope === 'plugin' && f.matters)) {
+    if (files.some((f) => f.matters)) say("The plugin's own files did not change.");
+  } else if (parts(a) === parts(b) && same('mcp') && same('hooks')) say('No skill, command, agent, hook or MCP server changed.');
 
   const compareMaps = (x, y, label) => {
     for (const k of uniq([...Object.keys(x), ...Object.keys(y)])) {
@@ -550,6 +689,11 @@ function describe(before, wasFolder, after, nowFolder, files) {
       const t = JSON.stringify(y[k]);
       if (s === t) continue;
       const parts = s && t && typeof y[k] === 'object' ? uniq([...Object.keys(x[k]), ...Object.keys(y[k])]).filter((q) => JSON.stringify(x[k][q]) !== JSON.stringify(y[k][q])) : [];
+      if (parts.includes('env')) {
+        const vars = (e) => new Set([...JSON.stringify(e?.env ?? {}).matchAll(/\$\{([A-Z][A-Z0-9_]+)\}/g)].map((m) => m[1]));
+        const gone = [...vars(x[k])].filter((v) => !vars(y[k]).has(v));
+        if (gone.length) say(`The ${label} ${k} no longer reads ${list(gone)} from the environment.`, true);
+      }
       say(s === undefined ? `New ${label}: ${k}.` : t === undefined ? `Removed ${label}: ${k}.` : `Changed ${label}: ${k}${parts.length ? ` (${list(parts)})` : ''}.`, t !== undefined);
     }
   };
@@ -559,7 +703,10 @@ function describe(before, wasFolder, after, nowFolder, files) {
   const keys = uniq([...Object.keys(a.manifest), ...Object.keys(b.manifest)]).filter(
     (k) => !known.has(k) && JSON.stringify(a.manifest[k]) !== JSON.stringify(b.manifest[k])
   );
-  if (keys.length) say(`Plugin settings changed: ${list(keys)}.`, true);
+  const asks = Object.entries(b.manifest.userConfig ?? {}).filter(([k]) => !a.manifest.userConfig?.[k]);
+  if (asks.length) say(`Users must now enter: ${list(asks.map(([k, v]) => String(v?.title ?? k)))}.`, true);
+  const other = keys.filter((k) => k !== 'userConfig' || !asks.length);
+  if (other.length) say(`Plugin settings changed: ${list(other)}.`, !other.every((k) => k === 'icon'));
 
   const newScripts = Object.keys(b.scripts).filter((p) => !a.scripts[p]);
   const editedScripts = Object.keys(b.scripts).filter((p) => a.scripts[p] && a.scripts[p] !== b.scripts[p]);
@@ -569,7 +716,18 @@ function describe(before, wasFolder, after, nowFolder, files) {
   if (goneScripts.length) say(`Removed scripts: ${list(goneScripts)}.`);
   const gained = (key) => [...b[key]].filter((v) => !a[key].has(v));
   if (gained('hosts').length) say(`New web addresses in its instructions: ${list(gained('hosts'))}.`, true);
-  if (gained('installs').length) say(`New install or run commands: ${list(gained('installs'), 3)}.`, true);
+  // "uvx tool==1.2" after "uvx tool==1.1" is the same command with a new version.
+  const versionOf = (c) => c.match(/(?<![\w@/-])(@?[\w./-]+?)(?:==|@)v?(\d+(?:\.\d+)+)/)?.slice(1);
+  const older = new Map([...a.installs].map(versionOf).filter(Boolean));
+  const bumps = new Set();
+  const commands = gained('installs').filter((c) => {
+    const [tool, version] = versionOf(c) ?? [];
+    if (!tool || !older.has(tool)) return true;
+    if (older.get(tool) !== version) bumps.add(`It now runs ${tool} ${version} instead of ${older.get(tool)}.`);
+    return false;
+  });
+  for (const t of bumps) say(t, true);
+  if (commands.length) say(`New install or run commands: ${list(commands, 3)}.`, true);
   if (gained('env').length) say(`New credentials it mentions: ${list(gained('env'))}.`, true);
 
   const labels = ['homepage', 'repository', 'author', 'keywords'].filter(
@@ -582,6 +740,8 @@ function describe(before, wasFolder, after, nowFolder, files) {
   const sure = used.filter((f) => !f.reason.includes('may fetch'));
   if (sure.length) say(`Changed outside its folder, in files it uses: ${list(sure.map((f) => f.path))}.`, true);
   if (used.length > sure.length) say(`Changed outside its folder, in files it may download: ${list(used.filter((f) => !sure.includes(f)).map((f) => f.path))}.`, true);
+  const pinned = [...b.installs].map(versionOf).find((v) => v && used.some((f) => f.reason.startsWith('part of the program')) && name.toLowerCase() === v[0].toLowerCase());
+  if (pinned) say(`The plugin installs release ${pinned[1]} of ${pinned[0]}. Changes to that program's source reach users only with a new release.`);
   const covered = /^(skills|commands|agents)\/|^\.claude-plugin\/plugin\.json$|^\.mcp\.json$|^hooks\/hooks\.json$/;
   const rest = files
     .filter((f) => f.scope === 'plugin' && f.matters)
@@ -592,6 +752,14 @@ function describe(before, wasFolder, after, nowFolder, files) {
       return at(before, wasFolder)?.id !== at(after, nowFolder)?.id;
     })
     .filter((f) => !covered.test(f.rel) && !(f.rel in b.scripts) && !(f.rel in a.scripts));
-  if (rest.length) say(`Other files in its folder changed: ${list(uniq(rest.map((f) => f.rel)))}.`);
+  const there = (rel) => after.files[(nowFolder ? nowFolder + '/' : '') + rel];
+  const was = (rel) => before.files[(wasFolder ? wasFolder + '/' : '') + rel];
+  const names = uniq(rest.map((f) => f.rel));
+  const fresh = names.filter((n) => there(n) && !was(n));
+  const edited = names.filter((n) => there(n) && was(n));
+  const left = names.filter((n) => !there(n));
+  if (fresh.length) say(`New files in its folder: ${list(fresh)}.`);
+  if (edited.length) say(`Edited files in its folder: ${list(edited)}.`);
+  if (left.length) say(`No longer part of the plugin: ${list(left)}.`);
   return facts.sort((x, y) => Number(y.more) - Number(x.more));
 }

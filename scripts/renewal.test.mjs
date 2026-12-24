@@ -50,7 +50,7 @@ const hostile = (files, more) => renew(repo({ files: GOOD }, { files, ...more })
 
 test('an unrelated change gives a pull request that says so and moves only the pin', () => {
   const p = hostile({ 'docs/a.md': 'x' });
-  assert.match(p.pull.title, /nothing it uses changed/);
+  assert.match(p.pull.title, /nothing found that affects it/);
   assert.equal(p.issue, null);
   const source = JSON.stringify({ plugins: [p.entry, { name: 'other' }] }, null, 2) + '\n';
   assert.equal(applyEdits(source, p.pull.edits), source.replace(p.entry.source.sha, p.head));
@@ -58,7 +58,7 @@ test('an unrelated change gives a pull request that says so and moves only the p
 
 test('a real change is summarised, with the version and the held-back warning', () => {
   const same = hostile({ 'plugin/skills/go/SKILL.md': GOOD['plugin/skills/go/SKILL.md'] + 'And return.\n' }, { message: 'Return as well' });
-  assert.match(same.pull.body, /skill go has edited/);
+  assert.match(same.pull.body, /skill go: its instructions changed/);
   assert.match(same.pull.body, /Return as well/);
   assert.match(same.pull.body, /\+And return\./);
   assert.match(same.pull.body, /keep their old copy/);
