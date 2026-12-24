@@ -3,7 +3,7 @@
  * Merges what the searches found with what marketplaces point to, into one list
  * of repositories to read.
  *
- * Usage: node targets.mjs <discovery-dir> <targets-out> [results.jsonl ...]
+ * Usage: node targets.mjs <discovery-dir> <targets-out> [results.jsonl | database folder ...]
  * Repositories in collect/held-out.json are left out (see that file for why).
  */
 import fs from 'node:fs';
@@ -40,6 +40,12 @@ for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.jsonl'))) {
 let refs = 0;
 for (const f of results) {
   if (!fs.existsSync(f)) continue;
+  if (fs.statSync(f).isDirectory()) { // the database itself: look again at everything it knows
+    for (const n of fs.readdirSync(f).filter((x) => /^[0-9a-f]{2}\.jsonl$/.test(x))) {
+      for (const l of fs.readFileSync(path.join(f, n), 'utf8').split('\n')) if (l) { const r = JSON.parse(l).r; add(r.includes('://') ? { url: r } : { repo: r }); }
+    }
+    continue;
+  }
   for await (const l of readline.createInterface({ input: fs.createReadStream(f) })) {
     if (!l) continue;
     for (const ref of JSON.parse(l).refs) {

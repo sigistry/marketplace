@@ -62,6 +62,7 @@ try {
     const hits = r.results.filter((x) => x.id === target || x.id.split('@')[0] === target);
     if (!hits.length) throw new Error(`Nothing installed is called "${target}"`);
     keep = { ...seen };
+    for (const h of hits) if (h.packages) keep[`${h.key}|packages`] = { print: h.packages, date: new Date().toISOString().slice(0, 10) };
     for (const h of hits) if (h.print) keep[h.key] = { print: h.print, date: new Date().toISOString().slice(0, 10), accepted: true };
   }
   if (!o['no-save'] && !(cmd === 'check' && target)) {
@@ -72,7 +73,7 @@ try {
   }
   if (cmd === 'accept') { console.log(`Remembered ${target} as it is now.`); process.exit(0); }
 
-  const results = r.results.map(({ key, print, ...x }) => x);
+  const results = r.results.map(({ key, print, packages, ...x }) => x);
   const count = (...s) => results.filter((x) => s.includes(x.status)).length;
   const bad = count('changed', 'unreadable') + found.problems.length + (o.strict ? count('unknown', 'unrecorded', 'extra') : 0);
   if (o.json) {

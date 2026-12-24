@@ -14,6 +14,9 @@ const WINDOWS = process.platform === 'win32';
 /** Files that appear by themselves after a plugin is used. They are always listed, never called a match. */
 const GENERATED = /(^|\/)(\.DS_Store|Thumbs\.db|desktop\.ini)$|(^|\/)__pycache__\/[^/]+\.pyc$/;
 const DEPENDENCIES = /(^|\/)(node_modules|\.venv|venv)\//;
+/** Claude Code installs the npm packages of a plugin that has a package.json and one of these. */
+const LOCKFILES = ['package-lock.json', 'npm-shrinkwrap.json', 'bun.lock', 'bun.lockb'];
+const installedByClaude = (entries) => entries.some((e) => e.path === 'package.json') && entries.some((e) => LOCKFILES.includes(e.path));
 
 const codes = (f) => new Set((f ?? '').match(/.{5}/g) ?? []);
 
@@ -54,8 +57,9 @@ function compare(disk, versions, known, { crlf, sub = [], installs }) {
   tries.push([base, []]);
   const g = split(base);
   if (g.generated.length) tries.push([g.kept, g.generated]);
-  if (installs) {
-    const kept = g.kept.filter((e) => !DEPENDENCIES.test(e.path));
+  const packages = installs ? DEPENDENCIES : installedByClaude(base) ? /^node_modules\// : null;
+  if (packages) {
+    const kept = g.kept.filter((e) => !packages.test(e.path));
     if (kept.length < g.kept.length) tries.push([kept, base.filter((e) => !kept.includes(e))]);
   }
   for (const [set, extra] of tries) {
@@ -78,6 +82,21 @@ function differences(disk, known, count) {
   const s = settle(disk, known, false).entries;
   const odd = s.filter((e) => !known.has(fileCode(e))).map((e) => e.path);
   return { files: odd, missing: Math.max(0, (count ?? 0) - (s.length - odd.length)) };
+}
+
+/** Files that were added and cannot be compared, with package folders as one line. */
+function added(extra) {
+  const packages = extra.filter((e) => DEPENDENCIES.test(e.path));
+  const rest = extra.filter((e) => !DEPENDENCIES.test(e.path));
+  const folders = new Map();
+  for (const e of packages) { const f = e.path.match(/^(.*?(?:node_modules|\.venv|venv)\/)/)[1]; folders.set(f, (folders.get(f) ?? 0) + 1); }
+  return {
+    status: 'extra',
+    detail: packages.length ? 'the published files are intact; the packages installed with it have no public record here' : 'the published files are intact; files added since cannot be compared',
+    files: [...[...folders].map(([f, n]) => `${f} (${n} files)`), ...rest.map((e) => e.path)],
+    // Remembered, so an edit inside the packages is noticed from the second check on.
+    packages: packages.length ? fingerprint(packages.filter((e) => !GENERATED.test(e.path))) : undefined,
+  };
 }
 
 const unpack = (r) => r.v.map(([c, since, d, fp, x]) => ({ c, since: since || c, d, fp, x: x ?? '' }));
@@ -131,7 +150,7 @@ function checkFolder(item, db, found) {
   const accept = (m, r, v) => {
     if (m.modes) return { ...res, status: 'changed', detail: 'which files may be run as programs differs from the recorded version', match: label(r, v), files: [] };
     if (m.lines) return { ...res, status: 'changed', detail: 'line endings differ from the recorded version', match: label(r, v), files: [] };
-    if (m.extra.length) return { ...res, status: 'extra', detail: `the recorded files are intact; ${m.extra.length} file${m.extra.length > 1 ? 's were' : ' was'} added since and cannot be compared`, files: m.extra.map((e) => e.path), match: label(r, v) };
+    if (m.extra.length) return { ...res, ...added(m.extra), match: label(r, v) };
     const review = db.reviewed.find((x) => x.fp === v.fp);
     return { ...res, status: review ? 'reviewed' : 'recorded', match: label(r, v), ...(review ? { review: { id: review.id, date: review.date } } : {}) };
   };
@@ -167,7 +186,7 @@ function checkFolder(item, db, found) {
       const diff = differences(entries, known, local.entries.length);
       return { ...res, status: 'changed', detail: `differs from commit ${item.commit.slice(0, 7)} in the marketplace copy on this computer`, files: diff.files, missing: diff.missing };
     }
-    if (m.extra.length) return { ...res, status: 'extra', detail: 'the published files are intact; files were added since and cannot be compared', files: m.extra.map((e) => e.path) };
+    if (m.extra.length) return { ...res, ...added(m.extra) };
     return { ...res, status: record ? 'unrecorded' : 'unknown', detail: `${record ? 'this version is not in the database' : 'not in the database'}; it equals the marketplace copy on this computer`, near: item.near };
   }
   if (record) return { ...res, status: 'unrecorded', detail: 'this plugin is in the database, this version is not', near: item.near };
@@ -192,6 +211,13 @@ export function check(items, db, { seen = {}, now = new Date() } = {}) {
     const r = i.def ? checkDefinition(i) : checkFolder(i, db, found);
     const key = keyOf(i);
     const before = seen[key];
+    if (r.packages) {
+      const old = seen[`${key}|packages`];
+      if (old && old.print !== r.packages) {
+        r.status = 'changed';
+        r.detail = `the packages installed with it changed since you checked on ${old.date}`;
+      } else next[`${key}|packages`] = old ?? { print: r.packages, date: now.toISOString().slice(0, 10) };
+    }
     if (r.print) {
       const settled = r.status === 'reviewed' || r.status === 'recorded' || r.status === 'extra' || r.status === 'changed';
       if (before && before.print !== r.print && !settled) {
@@ -208,7 +234,7 @@ export function check(items, db, { seen = {}, now = new Date() } = {}) {
     return {
       kind: i.kind, agent: i.agent, id: i.id, ...(i.version ? { version: i.version } : {}), ...(i.commit ? { commit: i.commit } : {}), scope: i.scope, enabled: i.enabled,
       ...(i.dir ? { path: i.dir } : { path: i.from }), ...(i.repo ? { source: { repo: i.repo, path: i.path } } : {}),
-      status: r.status, detail: r.detail, match: r.match, review: r.review, files: r.files, missing: r.missing || undefined, near: r.near, later: [...once.values()], key, print: r.print,
+      status: r.status, detail: r.detail, match: r.match, review: r.review, files: r.files, missing: r.missing || undefined, near: r.near, later: [...once.values()], key, print: r.print, packages: r.packages,
     };
   });
   return { results, seen: next };

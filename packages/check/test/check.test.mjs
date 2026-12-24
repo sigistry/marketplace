@@ -138,6 +138,21 @@ test('a Python cache file is shown and is not called a match', () => {
   assert.equal(run(home, '--strict').code, 1);
 });
 
+test('packages that Claude Code installs from a lockfile are a notice, and an edit in them is a change next time', () => {
+  const { home, dir } = install({ repoName: 'acme/npm', files: { 'package.json': '{}', 'package-lock.json': '{}' } });
+  const entries = readFolder(dir).entries.map((e) => (WINDOWS && e.path === 'hooks/run.sh' ? { ...e, exec: true } : e));
+  fs.writeFileSync(path.join(db, `${shardOf('acme/npm')}.jsonl`), JSON.stringify({ r: 'acme/npm', p: 'plugins/demo', n: ['demo'], c: 8, v: [[c1, 0, '2026-01-01', fingerprint(entries), execCode(entries)]] }) + '\n');
+  write(dir, { 'node_modules/a/index.js': '1', 'node_modules/b/index.js': '1' });
+  const a = only(run(home));
+  assert.equal(a.status, 'extra');
+  assert.deepEqual(a.files, ['node_modules/ (2 files)']);
+  assert.equal(only(run(home)).status, 'extra');
+  write(dir, { 'node_modules/a/index.js': '2' });
+  assert.equal(only(run(home)).status, 'changed');
+  spawnSync(process.execPath, [BIN, 'accept', 'demo', '--db', db, '--home', home]);
+  assert.equal(only(run(home)).status, 'extra');
+});
+
 test('without a record, the first look is remembered and a later edit is a change until accepted', () => {
   const { home, dir } = install({ repoName: 'nobody/knows' });
   assert.equal(only(run(home)).status, 'unknown');
