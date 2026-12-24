@@ -8,6 +8,7 @@
  *   v  versions, newest first: [commit, first commit with the same files or 0, date, fingerprint, executable code]
  *   i  the same as v, for the files that an installed copy holds when links lead out of the folder (see installed.mjs)
  *   f  4-character codes of every file in the recorded versions, joined (left out for very large plugins)
+ *   fn  1 when f lists only the files of the newest version
  *   s  what can fetch code later (codes in signals.mjs); left out when nothing was found, null when not looked at yet
  *   k  fingerprints of the skill folders inside the newest version
  *   sub  folders that are git submodules, whose files are not recorded

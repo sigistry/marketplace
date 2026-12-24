@@ -65,10 +65,12 @@ for (const r of repos.values()) {
     for (const w of [...(p.inst ?? []).slice(0, VERSIONS * 2).map((w) => [w.c.slice(0, 12), w.since ? w.since.slice(0, 12) : 0, w.d, w.fp, ...(w.x ? [w.x] : [])]), ...(before?.i ?? [])]) {
       if (!inst.some((q) => q[3] === w[3] && (q[4] || 0) === (w[4] || 0) && q[0] === w[0])) inst.push(w);
     }
-    let f = p.files && p.files.length <= FILES ? [...new Set(p.files.map((c) => c.slice(0, 4)))].join('') : "";
-    if (f && before?.f) { const s = new Set(p.files.map((c) => c.slice(0, 4))); f += (before.f.match(/.{4}/g) ?? []).filter((c) => !s.has(c)).join(''); }
+    // The collector lists the newest version's files first. If all versions are too many, keep those.
+    const newest = p.files && p.files.length > FILES && p.count <= FILES;
+    let f = p.files && (newest || p.files.length <= FILES) ? [...new Set((newest ? p.files.slice(0, p.count) : p.files).map((c) => c.slice(0, 4)))].join('') : "";
+    if (f && !newest && before?.f && !before.fn) { const s = new Set(p.files.map((c) => c.slice(0, 4))); f += (before.f.match(/.{4}/g) ?? []).filter((c) => !s.has(c)).join(''); }
     records.set(key, {
-      r: r.repo, p: p.path, n: p.names, c: p.count, v, ...(inst.length ? { i: inst } : {}), ...(f ? { f } : {}), ...(r.log === undefined ? { s: null } : p.signals.length ? { s: p.signals.sort() } : {}),
+      r: r.repo, p: p.path, n: p.names, c: p.count, v, ...(inst.length ? { i: inst } : {}), ...(f ? { f } : {}), ...(f && newest ? { fn: 1 } : {}), ...(r.log === undefined ? { s: null } : p.signals.length ? { s: p.signals.sort() } : {}),
       ...(p.skills.length ? { k: [...new Set(p.skills.map((k) => k[1]))].sort() } : {}), ...(p.sub ? { sub: p.sub } : {}), ...(r.crlf ? { crlf: 1 } : {}),
     });
   }

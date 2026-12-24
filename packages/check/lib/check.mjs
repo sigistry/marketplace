@@ -41,14 +41,18 @@ function fromLocalClone(item) {
   } catch { return null; }
 }
 
+/** The files of a local copy, by their whole ids: short codes collide in plugins with many thousand files. */
+const exactly = (forms) => { const s = new Set(forms.flat().map((e) => `${e.id} ${e.link ? 1 : 0} ${e.path}`)); return { hasFile: (e) => s.has(`${e.id} ${e.link ? 1 : 0} ${e.path}`) }; };
+const recordedCodes = (f) => { const s = codes(f); return { hasFile: (e) => s.has(fileCode(e)) }; };
+
 /** Replace ids that differ only by line endings or Git LFS with the committed id. */
-function settle(entries, known, all) {
+function settle(entries, known, all, convert = false) {
   const notes = new Set();
   const out = entries.map((e) => {
-    if (e.link || e.done || (known && known.has(fileCode(e)))) return e;
+    if (e.link || e.done || (known && !convert && known.hasFile(e))) return e;
     for (const a of alternativeIds(e.file)) {
       const b = { ...e, id: a.id, link: !!a.link, lfs: a.why === 'Git LFS' };
-      if (known ? known.has(fileCode(b)) : all && a.why === 'line endings') { notes.add(a.why); return b; }
+      if (known ? known.hasFile(b) : all && a.why === 'line endings') { notes.add(a.why); return b; }
     }
     return e;
   });
@@ -57,6 +61,21 @@ function settle(entries, known, all) {
 
 function split(entries) {
   return { kept: entries.filter((e) => !GENERATED.test(e.path)), generated: entries.filter((e) => GENERATED.test(e.path)) };
+}
+
+/** The ways to read a folder whose line endings Git may have changed. The fingerprint decides which one is right. */
+function* readings(set, known) {
+  yield { entries: set, notes: new Set() };
+  // The second round is for a file that only looks known, because its short code equals another file's by chance.
+  for (const convert of known ? [false, true] : [false]) {
+    const settled = settle(set, known, true, convert);
+    yield settled;
+    if (!known) return;
+    // For a version whose files are not all listed: take every remaining Windows line ending as Git's.
+    const rest = settle(settled.entries.map((e) => ({ ...e, done: known.hasFile(e) })), null, true);
+    for (const n of settled.notes) rest.notes.add(n);
+    yield rest;
+  }
 }
 
 /** Compare a folder with a list of accepted versions. Returns the version it equals, if any. */
@@ -74,11 +93,7 @@ function compare(disk, versions, known, { crlf, sub = [], installs }) {
     if (kept.length < g.kept.length) { const k = new Set(kept); tries.push([kept, disk.filter((e) => !k.has(e))]); }
   }
   for (const [set, extra] of tries) {
-    const settled = settle(set, known, true);
-    // Last, for a version whose files are not all listed: take every remaining Windows line ending as Git's.
-    const rest = known ? settle(settled.entries.map((e) => ({ ...e, done: known.has(fileCode(e)) })), null, true) : settled;
-    for (const n of settled.notes) rest.notes.add(n);
-    for (const s of [{ entries: set, notes: new Set() }, settled, rest]) {
+    for (const s of readings(set, known)) {
       const fp = fingerprint(s.entries);
       const x = execCode(s.entries);
       const same = versions.filter((v) => v.fp === fp);
@@ -107,7 +122,7 @@ function compare(disk, versions, known, { crlf, sub = [], installs }) {
 function differences(disk, known, count) {
   if (!known) return null;
   const s = settle(disk, known, false).entries;
-  const odd = s.filter((e) => !known.has(fileCode(e))).map((e) => e.path);
+  const odd = s.filter((e) => !known.hasFile(e)).map((e) => e.path);
   return { files: odd, missing: Math.max(0, (count ?? 0) - (s.length - odd.length)) };
 }
 
@@ -200,7 +215,9 @@ function checkFolder(item, db, found) {
 
   if (record) {
     const versions = unpack(record);
-    const known = record.f ? codes(record.f) : null;
+    let known = record.f ? recordedCodes(record.f) : null;
+    // Codes only guide how line endings are read; the proof is the fingerprint. So a local copy may stand in for them.
+    if (!known && WINDOWS) { const local = fromLocalClone(item); if (local) known = exactly(local.forms); }
     const at = versionsAt(record, versions, item.commit);
     const m = compare(entries, versions, known, { crlf: record.crlf, sub: record.sub, installs });
     if (m) {
@@ -209,7 +226,7 @@ function checkFolder(item, db, found) {
       }
       return accept(m, record, m.hit);
     }
-    const diff = differences(entries, known, record.c);
+    const diff = record.f && !(record.fn && at.length && at[0].fp !== versions[0].fp) ? differences(entries, known, record.c) : null;
     // Links that lead out of the folder were copied, and the record does not say what they held at this commit.
     if (at.length && !(record.i && versionsAt(record, unpack({ v: record.i }), item.commit).length)) {
       const local = fromLocalClone(item);
@@ -223,14 +240,14 @@ function checkFolder(item, db, found) {
     const raw = found.get(fingerprint(entries)) ?? found.get(fingerprint(split(entries).kept));
     if (raw && !item.repo) {
       const versions = [...unpack(raw), ...(raw.k ?? []).map((fp) => ({ c: raw.v[0][0], since: raw.v[0][0], d: raw.v[0][2], fp, x: null }))];
-      const m = compare(entries, versions, raw.f ? codes(raw.f) : null, { installs: false });
+      const m = compare(entries, versions, raw.f ? recordedCodes(raw.f) : null, { installs: false });
       if (m) return accept({ ...m, modes: m.hit.x === null ? false : m.modes }, raw, m.hit);
     }
   }
 
   const local = fromLocalClone(item);
   if (local) {
-    const known = new Set(local.forms.flat().map(fileCode));
+    const known = exactly(local.forms);
     const m = compare(entries, local.forms.map((f) => ({ fp: fingerprint(f), x: execCode(f), c: item.commit })), known, { crlf: true, sub: local.submodules, installs });
     if (!m || m.modes) {
       const diff = differences(entries, known, local.entries.length);

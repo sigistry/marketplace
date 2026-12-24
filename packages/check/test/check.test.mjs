@@ -312,3 +312,14 @@ test('links that lead out of the plugin are copied by Claude Code, and that is n
   assert.equal(of(status(full)), 'changed');
   assert.equal(of(status(rec)), 'changed');
 });
+
+test('a short code that matches by chance does not turn Windows line endings into an alarm', () => {
+  const { home, dir } = install({ crlf: true });
+  const file = path.join(db, `${shardOf('Acme/Tools')}.jsonl`);
+  const before = fs.readFileSync(file, 'utf8');
+  const rec = JSON.parse(before);
+  // Pretend that the Windows form of one file has the same code as some other recorded file.
+  const odd = readFolder(dir).entries.find((e) => e.path === 'hooks/lib.py');
+  fs.writeFileSync(file, JSON.stringify({ ...rec, f: rec.f + fileCode(odd) }) + '\n');
+  try { assert.match(only(run(home, '--no-save')).detail ?? '', WINDOWS ? /^$/ : /^line endings differ/); } finally { fs.writeFileSync(file, before); }
+});
