@@ -1,0 +1,17 @@
+{
+ "format": 1,
+ "date": "2026-12-24",
+ "plugins": 1300,
+ "repositories": 1025,
+ "distinct": 1300,
+ "versions": 5643,
+ "skills": 6113,
+ "reviewed": 42,
+ "signals": {
+  "remote-server": 26,
+  "unpinned-package": 27,
+  "installs-packages": 9,
+  "pinned-package": 5
+ },
+ "canChange": 60
+}

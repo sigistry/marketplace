@@ -1,0 +1,58 @@
+name: Collect plugin fingerprints
+#
+# Copy this file to .github/workflows/ to turn it on.
+#
+# A separate scheduled job, away from the public server: it finds public
+# plugins, records fingerprints, and commits only the database. It keeps no
+# copy of any repository and runs nothing from one.
+
+on:
+  schedule:
+    - cron: '43 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect-fingerprints
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: packages/check/out/found
+          key: found-${{ github.run_id }}
+          restore-keys: found-
+      - name: Find repositories
+        working-directory: packages/check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          timeout 170m node collect/discover.mjs code out/found & a=$!
+          timeout 170m node collect/discover.mjs repos out/found & b=$!
+          wait $a || echo "Code search will go on tomorrow"
+          wait $b || echo "Repository search will go on tomorrow"
+      - name: Record fingerprints
+        working-directory: packages/check
+        run: |
+          node collect/targets.mjs out/found out/targets.jsonl ../../.claude-plugin/fingerprints
+          node collect/collect.mjs out/targets.jsonl out/results.jsonl --jobs 32 --minutes 120
+          node collect/build.mjs ../../.claude-plugin/fingerprints out/results.jsonl
+          node --test test/check.test.mjs
+      - name: Commit the database
+        run: |
+          git add .claude-plugin/fingerprints
+          if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
+          git config user.name "sigistry-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git commit -m "Update plugin fingerprints"
+          git pull --rebase
+          git push

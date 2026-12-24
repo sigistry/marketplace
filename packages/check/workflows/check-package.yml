@@ -1,0 +1,31 @@
+name: sigistry check
+#
+# Copy this file to .github/workflows/ to turn it on.
+
+# Tests the offline check command on the three systems it runs on.
+
+on:
+  pull_request:
+    paths: ['packages/check/**', '.github/workflows/check-package.yml']
+  push:
+    branches: [main, 'claude/**']
+    paths: ['packages/check/**', '.github/workflows/check-package.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [20, 24]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+        working-directory: packages/check

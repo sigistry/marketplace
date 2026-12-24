@@ -1,0 +1,16 @@
+{
+  "name": "sigistry",
+  "version": "0.1.0",
+  "description": "Check, offline, whether the agent plugins, skills, hooks and MCP servers you installed match public code, changed, or download code later.",
+  "type": "module",
+  "bin": { "sigistry": "bin/sigistry.mjs" },
+  "files": ["bin", "lib", "data"],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "prepack": "node collect/bundle.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "repository": { "type": "git", "url": "git+https://github.com/sigistry/marketplace.git", "directory": "packages/check" },
+  "homepage": "https://sigistry.com",
+  "license": "MIT"
+}

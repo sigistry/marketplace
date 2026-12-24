@@ -1,0 +1,384 @@
+{
+ "about": "Fingerprints of the exact files the Sigistry checks passed. See ../verified.json for the results.",
+ "methodology": "https://sigistry.com/verification",
+ "plugins": [
+  {
+   "id": "code-auditor",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/code-auditor",
+   "commit": "12218137f9e8736daadb862467ee599d176e13c9",
+   "date": "2026-12-23",
+   "fp": "nqd2rKD2ODSFJHrHCCzgVc",
+   "x": ""
+  },
+  {
+   "id": "doc-generator",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/doc-generator",
+   "commit": "a4d5f7853b24b2bef1b3ed8d69d81dfc6f2013b7",
+   "date": "2026-12-23",
+   "fp": "kcymZR6wWCeagaY5a5A_Jn",
+   "x": ""
+  },
+  {
+   "id": "legacy-analyzer",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/legacy-analyzer",
+   "commit": "a4d5f7853b24b2bef1b3ed8d69d81dfc6f2013b7",
+   "date": "2026-12-23",
+   "fp": "_wC8WmP8WP_scogLQFj06b",
+   "x": ""
+  },
+  {
+   "id": "test-generator",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/test-generator",
+   "commit": "a4d5f7853b24b2bef1b3ed8d69d81dfc6f2013b7",
+   "date": "2026-12-23",
+   "fp": "CKezVYvo5-RSxc2Bzr3AA6",
+   "x": ""
+  },
+  {
+   "id": "data-converter",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/data-converter",
+   "commit": "a4d5f7853b24b2bef1b3ed8d69d81dfc6f2013b7",
+   "date": "2026-12-23",
+   "fp": "24ez0FK9ZcC_7hhwlkDvqY",
+   "x": ""
+  },
+  {
+   "id": "code-tutor",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/code-tutor",
+   "commit": "a4d5f7853b24b2bef1b3ed8d69d81dfc6f2013b7",
+   "date": "2026-12-23",
+   "fp": "nXVCuawwKSpOzFPCLjmGwK",
+   "x": ""
+  },
+  {
+   "id": "seo-optimizer",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/seo-optimizer",
+   "commit": "deb4b9694cfc1e363c163b7e1a5e18097b1870fd",
+   "date": "2026-12-23",
+   "fp": "aF8ShqVrsr5LVSfe1jDeqR",
+   "x": ""
+  },
+  {
+   "id": "responsive-design-kit",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/responsive-design-kit",
+   "commit": "a4d5f7853b24b2bef1b3ed8d69d81dfc6f2013b7",
+   "date": "2026-12-23",
+   "fp": "N3K9A8U5mAqq7ZAczXdZV3",
+   "x": ""
+  },
+  {
+   "id": "plugin-benchmarker",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/plugin-benchmarker",
+   "commit": "a4d5f7853b24b2bef1b3ed8d69d81dfc6f2013b7",
+   "date": "2026-12-23",
+   "fp": "03KzCjZPB6-VO_mseWWvZp",
+   "x": ""
+  },
+  {
+   "id": "release-conductor",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/release-conductor",
+   "commit": "a4d5f7853b24b2bef1b3ed8d69d81dfc6f2013b7",
+   "date": "2026-12-23",
+   "fp": "N8Ob7M20mdh_QSThjd_6kN",
+   "x": ""
+  },
+  {
+   "id": "ci-incident-medic",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/ci-incident-medic",
+   "commit": "a4d5f7853b24b2bef1b3ed8d69d81dfc6f2013b7",
+   "date": "2026-12-23",
+   "fp": "IXKCT_R2alLWwdJgZ4m9UB",
+   "x": ""
+  },
+  {
+   "id": "sql-safety-net",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/sql-safety-net",
+   "commit": "a4d5f7853b24b2bef1b3ed8d69d81dfc6f2013b7",
+   "date": "2026-12-23",
+   "fp": "0OzL6KQban_ovj9JOi02_w",
+   "x": ""
+  },
+  {
+   "id": "a11y-i18n-remediator",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/a11y-i18n-remediator",
+   "commit": "a4d5f7853b24b2bef1b3ed8d69d81dfc6f2013b7",
+   "date": "2026-12-23",
+   "fp": "J6UcMzZzGirH89riKCrM5L",
+   "x": ""
+  },
+  {
+   "id": "api-contract-keeper",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/api-contract-keeper",
+   "commit": "a4d5f7853b24b2bef1b3ed8d69d81dfc6f2013b7",
+   "date": "2026-12-23",
+   "fp": "eE7Xr6z89Xl0d9OkdGEGaQ",
+   "x": ""
+  },
+  {
+   "id": "llm-app-hardener",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/llm-app-hardener",
+   "commit": "a4d5f7853b24b2bef1b3ed8d69d81dfc6f2013b7",
+   "date": "2026-12-23",
+   "fp": "6Iaq2Ira6eJVz3o0ZkXb8c",
+   "x": ""
+  },
+  {
+   "id": "codebase-navigator",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/codebase-navigator",
+   "commit": "a4d5f7853b24b2bef1b3ed8d69d81dfc6f2013b7",
+   "date": "2026-12-23",
+   "fp": "4oi_1l_ZZFAnE7b-B77PtX",
+   "x": ""
+  },
+  {
+   "id": "mcp-server-smith",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/mcp-server-smith",
+   "commit": "a4d5f7853b24b2bef1b3ed8d69d81dfc6f2013b7",
+   "date": "2026-12-23",
+   "fp": "dB6woZKWTWGqgHZSboDuxC",
+   "x": ""
+  },
+  {
+   "id": "lila-perimenopause",
+   "repo": "Tidalflow-Health/lila-perimenopause",
+   "path": "",
+   "commit": "21a963cc0bf2a8a82bb7c77ed5e77f6faafa279d",
+   "date": "2026-12-23",
+   "fp": "7BRZaialn7nUFdxhKlUS-0",
+   "x": ""
+  },
+  {
+   "id": "search-visibility-kit",
+   "repo": "PapiScholz/search-visibility-kit",
+   "path": "",
+   "commit": "167b01493cc34f77949092bafc818d900010af3b",
+   "date": "2026-12-23",
+   "fp": "ZeRdGpmSe4FN6_nANejc4g",
+   "x": ""
+  },
+  {
+   "id": "records",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/records",
+   "commit": "a4d5f7853b24b2bef1b3ed8d69d81dfc6f2013b7",
+   "date": "2026-12-23",
+   "fp": "LMr7drBaeRnR-My7Xf4QNP",
+   "x": "-ame6NwO"
+  },
+  {
+   "id": "me-review",
+   "repo": "mestudiohq/me-review",
+   "path": "",
+   "commit": "49d95efba925ce9a6a9e1da83400c1aaaecf3668",
+   "date": "2026-12-23",
+   "fp": "lRwn6TYxz4q8qh-h5o9HDM",
+   "x": ""
+  },
+  {
+   "id": "me-workspace",
+   "repo": "mestudiohq/me-review",
+   "path": "plugins/me-workspace",
+   "commit": "49d95efba925ce9a6a9e1da83400c1aaaecf3668",
+   "date": "2026-12-23",
+   "fp": "k_reXhvrXO18Bjqj3n7y0O",
+   "x": ""
+  },
+  {
+   "id": "hermes-blind",
+   "repo": "hermes-labs-ai/hermes-blind",
+   "path": "claude-plugin",
+   "commit": "f5225c9d4645e6d51ae90d54667fcaf04646ada6",
+   "date": "2026-12-23",
+   "fp": "dElwkPxOM98YZ4Qgdr34f0",
+   "x": ""
+  },
+  {
+   "id": "kit-ship-check",
+   "repo": "sdvsignal/kit-plugins",
+   "path": "plugins/kit-ship-check",
+   "commit": "3619fda24c1ff6c70415f89b32d6fc98a383b597",
+   "date": "2026-12-23",
+   "fp": "WUU4c_soIvU46E7Scs2Kbw",
+   "x": "-kpiGsg6"
+  },
+  {
+   "id": "kit-explain-diff",
+   "repo": "sdvsignal/kit-plugins",
+   "path": "plugins/kit-explain-diff",
+   "commit": "3619fda24c1ff6c70415f89b32d6fc98a383b597",
+   "date": "2026-12-23",
+   "fp": "GdRt0iFUxJ1OPf5CT_Zf2N",
+   "x": ""
+  },
+  {
+   "id": "kit-storekit-check",
+   "repo": "sdvsignal/kit-plugins",
+   "path": "plugins/kit-storekit-check",
+   "commit": "3619fda24c1ff6c70415f89b32d6fc98a383b597",
+   "date": "2026-12-23",
+   "fp": "bzLtGR44DK2n5-RWSPqb4k",
+   "x": "SS8wt1PT"
+  },
+  {
+   "id": "slop-check",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/slop-check",
+   "commit": "dde2a8619759681430811fee8f11dbe1de02fc32",
+   "date": "2026-12-23",
+   "fp": "k7c5X0vftZOhInW1vVO5yl",
+   "x": ""
+  },
+  {
+   "id": "flowforge-skill",
+   "repo": "wentong2022-arch/flowforge-skill",
+   "path": "",
+   "commit": "7a210ccb6f3724f91e15d614726de0be25f9e1a6",
+   "date": "2026-12-23",
+   "fp": "btQYQ965_QgTQt2HBHOXjj",
+   "x": "K_grOsv2"
+  },
+  {
+   "id": "claim-check",
+   "repo": "Balance0014/claude-code-claim-check",
+   "path": "",
+   "commit": "7badd6a7882440785ba0c12974361592448940f7",
+   "date": "2026-12-23",
+   "fp": "_0nj889mY7_c4AGja2qkh_",
+   "x": ""
+  },
+  {
+   "id": "romeo-seo",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/romeo-seo",
+   "commit": "3444079a56be85e36c5a5a32bb39816e9887553a",
+   "date": "2026-12-23",
+   "fp": "pOyThX-K9MLNVhrAESlYk3",
+   "x": ""
+  },
+  {
+   "id": "datacircle",
+   "repo": "waynehamadi/claude-code-datacircle",
+   "path": "plugins/datacircle",
+   "commit": "b97b1a5b2cb6b45ebe3f88ad55ffbdbcbd66ef66",
+   "date": "2026-12-23",
+   "fp": "uKTVJaJFlrgH9wffez3odf",
+   "x": ""
+  },
+  {
+   "id": "video-2d-joint-angles",
+   "repo": "biokineticum/biomechanics-lab-skills",
+   "path": "plugins/video-2d-joint-angles",
+   "commit": "961a0a56d14be53c998a1f470eb9ac94621167b5",
+   "date": "2026-12-23",
+   "fp": "3S17u0fIVKVAbpm-EYt3e2",
+   "x": ""
+  },
+  {
+   "id": "writing-editor",
+   "repo": "dougkeiller/writing-editor",
+   "path": "plugin",
+   "commit": "6092aaf82163b3f020d3f37a5b2b5bcca74f5b8c",
+   "date": "2026-12-23",
+   "fp": "Bw0bL8u1PGv8eDgzuB66hV",
+   "x": ""
+  },
+  {
+   "id": "reasoning-toolkit",
+   "repo": "dougkeiller/reasoning-toolkit",
+   "path": "plugin",
+   "commit": "06013fd5ab422a4bf2fd4bfa8358a30e0478ad12",
+   "date": "2026-12-23",
+   "fp": "-ahQZiDyQeT-uMrmC37m-L",
+   "x": ""
+  },
+  {
+   "id": "research-toolkit",
+   "repo": "dougkeiller/research-toolkit",
+   "path": "plugin",
+   "commit": "cc4c1c4f3f2b9d9f14a0cd7323e9a2a44a75a496",
+   "date": "2026-12-23",
+   "fp": "6KaBJDOzn3qxo26pGRrldH",
+   "x": ""
+  },
+  {
+   "id": "gtm-strategy",
+   "repo": "dougkeiller/gtm-strategy",
+   "path": "plugin",
+   "commit": "6feb2c877d3aa6bbe16e529b3af0dd15bc96a2ae",
+   "date": "2026-12-23",
+   "fp": "IlkwVmW6aCTSp1WX9ismbe",
+   "x": ""
+  },
+  {
+   "id": "self-moa",
+   "repo": "dougkeiller/self-moa",
+   "path": "plugin",
+   "commit": "3fb1f42dda097db46295119584845ea2d3817fc1",
+   "date": "2026-12-23",
+   "fp": "F5NI4pybb_IZ336SY_tDRP",
+   "x": ""
+  },
+  {
+   "id": "pqc-readiness",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/pqc-readiness",
+   "commit": "6330c050dc5bfa466a67d386a0ff2a9ff654c1f7",
+   "date": "2026-12-23",
+   "fp": "u8iM8ePXo_b0OzL2bU8Uoq",
+   "x": ""
+  },
+  {
+   "id": "rule-audit",
+   "repo": "roli-lpci/rule-audit",
+   "path": "",
+   "commit": "d8ffabf0b185dbaa23c855343ad6f226cc575e71",
+   "date": "2026-12-23",
+   "fp": "ltJUlh153vOQ55j4m5PJXF",
+   "x": ""
+  },
+  {
+   "id": "intent-verify",
+   "repo": "roli-lpci/intent-verify",
+   "path": "",
+   "commit": "77ae2e69e300665be4b99a0e38414aeeccf5c055",
+   "date": "2026-12-23",
+   "fp": "oN_B2Nbgi0KB4sM9Ul8iCg",
+   "x": ""
+  },
+  {
+   "id": "first-visit-qa",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/first-visit-qa",
+   "commit": "a7a2c6ff0c350724283e7e737b9ff0bbec5a7469",
+   "date": "2026-12-23",
+   "fp": "Q0GRksHwL072FzbCjVtFGX",
+   "x": ""
+  },
+  {
+   "id": "little-canary-screen",
+   "repo": "sigistry/marketplace",
+   "path": "plugins/little-canary-screen",
+   "commit": "73e029cd73210d2ab10c38f01b28d3a65cbf5039",
+   "date": "2026-12-23",
+   "fp": "KdYByxh7k-UNoFv4AYISFb",
+   "x": ""
+  }
+ ]
+}
