@@ -3,8 +3,8 @@
  * Updates the generated registry files on main and pushes them, for the two
  * workflows that do so:
  *   sync    after a merge: folds submissions, verifies everything, regenerates
- *           verified.json, skills.json and badges/
- *   drift   once a day: marks moved external plugins stale and updates badges/
+ *           verified.json and skills.json
+ *   drift   once a day: marks moved external plugins stale
  *
  * Both can run at the same time, and people push too. So each try starts from
  * the newest main, and a rejected push is simply tried again.
@@ -28,7 +28,7 @@ if (process.env.GITHUB_ACTIONS !== 'true') {
   process.exit(2);
 }
 
-const FILES = ['.claude-plugin', 'badges', 'submissions'];
+const FILES = ['.claude-plugin', 'submissions'];
 const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 const passes = (script, ...args) => spawnSync(process.execPath, [path.join('scripts', script), ...args], { cwd: ROOT, stdio: 'inherit' }).status === 0;
 const run = (script, ...args) => {
@@ -40,15 +40,13 @@ const MESSAGE = { sync: 'Update registry files after merge', drift: 'Drift watch
 const STEPS = {
   sync() {
     run('fold-submissions.mjs');
-    if (!dirty() && passes('verify-plugins.mjs', '--ci') && passes('generate-badges.mjs', '--check')) return;
+    if (!dirty() && passes('verify-plugins.mjs', '--ci')) return;
     run('verify-plugins.mjs');
     run('generate-skills-index.mjs');
-    run('generate-badges.mjs');
     run('verify-plugins.mjs', '--ci'); // never publish a result the strict gate would reject
   },
   drift() {
     run('check-external-drift.mjs');
-    run('generate-badges.mjs');
   },
 };
 

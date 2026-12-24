@@ -15,7 +15,7 @@ const isText = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.len
 const isUrl = (v) => isText(v, 300) && /^https:\/\/[^\s"'<>]+$/.test(v);
 
 const FIELDS = {
-  name: (v) => typeof v === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(v) && v !== 'verified', // badges/verified.svg is taken
+  name: (v) => typeof v === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(v) && v !== 'verified', // sigistry.com/badge/verified.svg is taken
   description: (v) => isText(v, 1000),
   version: (v) => typeof v === 'string' && /^\d+\.\d+\.\d+(-[A-Za-z0-9.-]+)?(\+[A-Za-z0-9.-]+)?$/.test(v),
   author: (v) =>

@@ -64,7 +64,7 @@ async function setup() {
     ] }, null, 2) + '\n',
     ...Object.fromEntries(Object.entries(plugin('here')).map(([p, t]) => [`plugins/here/${p}`, t])),
   });
-  for (const s of ['verify-plugins', 'generate-skills-index', 'generate-badges']) execFileSync(process.execPath, [path.join(seed, 'scripts', `${s}.mjs`)], { env, stdio: 'pipe' });
+  for (const s of ['verify-plugins', 'generate-skills-index']) execFileSync(process.execPath, [path.join(seed, 'scripts', `${s}.mjs`)], { env, stdio: 'pipe' });
   commit(seed, {});
   git(box, 'clone', '-q', '--bare', seed, at('origin.git'));
 
@@ -89,7 +89,8 @@ async function setup() {
   return {
     at, ext, git, commit, clone, start, main, calls, pin,
     record: () => JSON.parse(main('.claude-plugin/verified.json')).plugins.tool,
-    badge: () => main('badges/tool.svg').match(/<title>(.*?)<\/title>/)[1],
+    // What the badge is drawn from.
+    badge: () => { const { status, commit } = JSON.parse(main('.claude-plugin/verified.json')).plugins.tool; return `${status} @${commit.slice(0, 7)}`; },
     merge: (head) => {
       const dir = clone();
       const file = path.join(dir, '.claude-plugin/marketplace.json');
@@ -102,14 +103,14 @@ async function setup() {
 
 test('outdated after a change, verified again after the merge', async () => {
   const r = await setup();
-  assert.match(r.badge(), /verified @/);
+  assert.equal(r.badge(), `verified @${r.pin.slice(0, 7)}`);
   const head = r.commit(r.ext, { 'docs/a.md': 'x' });
   assert.equal((await r.start('drift')).code, 0);
-  assert.equal(r.badge(), 'Sigistry: outdated');
+  assert.equal(r.badge(), `stale @${r.pin.slice(0, 7)}`);
   r.merge(head);
   assert.equal((await r.start('sync')).code, 0);
   assert.equal(r.record().status, 'verified');
-  assert.equal(r.badge(), `Sigistry: verified @${head.slice(0, 7)}`);
+  assert.equal(r.badge(), `verified @${head.slice(0, 7)}`);
   const tip = r.git(r.at('origin.git'), 'rev-parse', 'main');
   await r.start('sync');
   await r.start('drift');
@@ -126,7 +127,7 @@ test('two updates at the same time both land', async () => {
   const [a, b] = await Promise.all([r.start('sync'), r.start('drift')]);
   assert.deepEqual([a.code, b.code], [0, 0], a.log + b.log);
   assert.match(a.log + b.log, /starting again/);
-  assert.equal(r.badge(), `Sigistry: verified @${head.slice(0, 7)}`);
+  assert.equal(r.badge(), `verified @${head.slice(0, 7)}`);
 });
 
 test('a merge that was never registered is picked up by the daily run', async () => {

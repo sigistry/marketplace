@@ -94,7 +94,7 @@ function checkManifestIntegrity(pluginDir, entry) {
       if (!parsed.license) problems.push('plugin.json missing license');
       if (!parsed.description) problems.push('plugin.json missing description');
       // Ported from the retired validate-plugins.sh structural validator.
-      // The name is also the badge address, and badges/verified.svg is taken.
+      // The name is also the badge address, and sigistry.com/badge/verified.svg is taken.
       if (parsed.name && (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(parsed.name) || parsed.name === 'verified'))
         problems.push(`plugin name "${parsed.name}" must be lowercase alphanumeric with hyphens, at most 64 characters, and not "verified"`);
       if (parsed.version && !/^\d+\.\d+\.\d+(-[A-Za-z0-9.-]+)?(\+[A-Za-z0-9.-]+)?$/.test(parsed.version))
