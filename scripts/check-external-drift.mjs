@@ -6,7 +6,8 @@
  * "stale", compares the repository's current HEAD (git ls-remote) with the
  * pinned, verified commit. If the repository has moved past the pin, the status
  * becomes "stale" (the pinned commit remains verified) and the new HEAD is
- * recorded. Never flips stale back to verified: only a merged renewal does that.
+ * recorded. Stale becomes verified again only when a renewal is merged, or when
+ * the repository returns to the very commit that was verified.
  *
  * With --prepare <dir> it also writes one renewal per moved repository: what
  * changed for the plugin, the checks at the new commit, and the pull request
@@ -44,6 +45,7 @@ const data = readJson(verifiedPath);
 const entries = new Map(readJson(path.join(ROOT, '.claude-plugin', 'marketplace.json')).plugins.map((p) => [p.name, p]));
 const heads = new Map();
 const moved = new Map();
+const unreachable = new Set();
 let changed = 0;
 let trouble = 0;
 
@@ -68,10 +70,16 @@ for (const [name, info] of Object.entries(data.plugins)) {
   const head = heads.get(info.repo);
   if (!head) {
     console.log(`SKIP   ${name}: could not reach ${info.repo} (leaving status as-is)`);
+    unreachable.add(info.repo);
     continue;
   }
   if (head === info.commit) {
-    console.log(`OK     ${name} @${head.slice(0, 7)}${info.status === 'stale' ? ' (back at the verified commit; the next registry update clears it)' : ''}`);
+    if (info.status === 'stale' && entries.get(name)?.source?.sha === head) {
+      info.status = 'verified';
+      info.headCommit = head;
+      changed++;
+    }
+    console.log(`OK     ${name} @${head.slice(0, 7)}`);
     continue;
   }
   if (info.status !== 'stale' || info.headCommit !== head) {
@@ -90,7 +98,7 @@ for (const [name, info] of Object.entries(data.plugins)) {
 
 if (changed > 0) {
   fs.writeFileSync(verifiedPath, JSON.stringify(data, null, 2) + '\n');
-  console.log(`\n${changed} plugin(s) marked stale -> verified.json updated.`);
+  console.log(`\n${changed} plugin(s) changed status -> verified.json updated.`);
 } else {
   console.log('\nNo new drift.');
 }
@@ -102,7 +110,7 @@ if (outDir) {
     const input = file + '.input';
     fs.writeFileSync(input, JSON.stringify(job));
     try {
-      execFileSync(process.execPath, [SELF, '--one', input, file], { timeout: 300000, stdio: ['ignore', 'inherit', 'inherit'] });
+      execFileSync(process.execPath, [SELF, '--one', input, file], { timeout: 120000, stdio: ['ignore', 'inherit', 'inherit'] });
       console.log(`READY  ${job.repo}: ${readJson(file).pull?.title ?? readJson(file).issue?.title}`);
     } catch (e) {
       trouble++;
@@ -111,7 +119,8 @@ if (outDir) {
     }
     fs.rmSync(input, { force: true });
   }
-  // The open renewals of every other repository are finished business.
-  fs.writeFileSync(path.join(outDir, 'pending.json'), JSON.stringify([...moved.keys()]));
+  // The open renewals of every other repository are finished business. One that
+  // could not be reached is not.
+  fs.writeFileSync(path.join(outDir, 'pending.json'), JSON.stringify([...moved.keys(), ...unreachable]));
 }
 process.exit(trouble ? 1 : 0);

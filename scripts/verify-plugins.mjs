@@ -94,8 +94,9 @@ function checkManifestIntegrity(pluginDir, entry) {
       if (!parsed.license) problems.push('plugin.json missing license');
       if (!parsed.description) problems.push('plugin.json missing description');
       // Ported from the retired validate-plugins.sh structural validator.
-      if (parsed.name && !/^[a-z0-9-]+$/.test(parsed.name))
-        problems.push(`plugin name "${parsed.name}" must be lowercase alphanumeric with hyphens`);
+      // The name is also the badge address, and badges/verified.svg is taken.
+      if (parsed.name && (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(parsed.name) || parsed.name === 'verified'))
+        problems.push(`plugin name "${parsed.name}" must be lowercase alphanumeric with hyphens, at most 64 characters, and not "verified"`);
       if (parsed.version && !/^\d+\.\d+\.\d+(-[A-Za-z0-9.-]+)?(\+[A-Za-z0-9.-]+)?$/.test(parsed.version))
         problems.push(`version "${parsed.version}" does not follow semantic versioning`);
     } catch {
@@ -723,6 +724,17 @@ const prevVerifiedPath = path.join(ROOT, '.claude-plugin', 'verified.json');
 const prevPlugins = exists(prevVerifiedPath) ? JSON.parse(read(prevVerifiedPath)).plugins ?? {} : {};
 const firstSeenOf = (name) => prevPlugins[name]?.firstSeen ?? result.generated.slice(0, 10);
 
+// A repository that cannot be reached right now says nothing new about a commit
+// that was already verified. Without this, one plugin's outage would hold up the
+// badges of all others. New and changed pins still have to be fetched.
+function keepRecord(entry, pin) {
+  const old = prevPlugins[entry.name];
+  if (!old || old.commit !== pin.commit || old.version !== entry.version || !['verified', 'stale'].includes(old.status)) return false;
+  result.plugins[entry.name] = old;
+  console.log(`::warning::${entry.name}: could not reach ${pin.repo}; keeping the record of ${old.date}`);
+  return true;
+}
+
 let failures = 0;
 let pending = [];
 if (prMode) {
@@ -782,6 +794,7 @@ for (const entry of [...marketplace.plugins, ...pending]) {
       console.log(`${tag}  ${entry.name} (external @${pin.commit.slice(0, 7)}${current === false ? ', repo HEAD has moved on' : ''})`);
       for (const c of checks.filter((c) => c.status === 'fail')) console.log(`          - ${c.title}: ${c.detail}`);
     } catch (e) {
+      if (keepRecord(entry, pin)) continue;
       result.plugins[entry.name] = {
         status: 'failed',
         hosting: 'external',
@@ -877,6 +890,7 @@ if (exists(attestationsPath)) {
       console.log(`${tag}  ${entry.name} (attested @${pin.commit.slice(0, 7)}${current === false ? ', repo HEAD has moved on' : ''})`);
       for (const c of checks.filter((c) => c.status === 'fail')) console.log(`          - ${c.title}: ${c.detail}`);
     } catch (e) {
+      if (keepRecord(entry, pin)) continue;
       fail(`could not fetch pinned commit: ${String(e.message ?? e).slice(0, 160)}`, { repo: pin.repo, commit: pin.commit });
     }
   }
