@@ -8,6 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { alternativeIds, blobId, CODE, commitCode, execCode, fileCode, fingerprint, parseLsTree, pathCode, readFolder } from './fingerprint.mjs';
+import { installedForm } from './installed.mjs';
 import { hookSignals, isSignalFile, scriptSignals, serverSignals, signalsFromFiles, SIGNALS } from './signals.mjs';
 
 const WINDOWS = process.platform === 'win32';
@@ -23,12 +24,20 @@ const codes = (f, n = CODE) => new Set((f ?? '').match(n === 5 ? /.{5}/g : /.{4}
 /** What a local marketplace copy says the installed commit held. */
 function fromLocalClone(item) {
   if (!item.clone || !item.commit || !/^[0-9a-f]{40}$/.test(item.commit) || !fs.existsSync(path.join(item.clone, '.git'))) return null;
+  const git = (...a) => execFileSync('git', ['-c', 'protocol.allow=never', '--no-optional-locks', ...a], {
+    cwd: item.clone, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000,
+    env: { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' },
+  });
   try {
-    const out = execFileSync('git', ['-c', 'protocol.allow=never', '--no-optional-locks', 'ls-tree', '-r', '-z', item.path ? `${item.commit}:${item.path}` : item.commit], {
-      cwd: item.clone, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000,
-      env: { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' },
-    });
-    return parseLsTree(out);
+    const local = parseLsTree(git('ls-tree', '-r', '-z', item.path ? `${item.commit}:${item.path}` : item.commit));
+    local.forms = [local.entries];
+    if (local.entries.some((e) => e.link)) {
+      const texts = new Map();
+      const read = (id) => { if (!texts.has(id)) { try { texts.set(id, git('cat-file', 'blob', id)); } catch { texts.set(id, null); } } return texts.get(id); };
+      const all = parseLsTree(git('ls-tree', '-r', '-z', item.commit)).entries;
+      for (const wide of [true, false]) { const f = installedForm(all, item.path ?? '', read, { wide }); if (f) local.forms.push(f.entries); }
+    }
+    return local;
   } catch { return null; }
 }
 
@@ -117,7 +126,7 @@ function added(extra, sub) {
   };
 }
 
-const unpack = (r) => r.v.map(([c, since, d, fp, x, crlf]) => ({ c, since: since || c, d, fp, x: x || '', crlf }));
+const unpack = (r) => [...r.v, ...(r.i ?? [])].map(([c, since, d, fp, x, crlf]) => ({ c, since: since || c, d, fp, x: x || '', crlf }));
 const sameCommit = (a, b) => typeof b === 'string' && b.length >= 7 && !!a && (a.startsWith(b) || b.startsWith(a));
 
 /** The recorded versions that a commit belongs to. Usually a plugin did not change in the very commit that was installed. */
@@ -201,6 +210,13 @@ function checkFolder(item, db, found) {
       return accept(m, record, m.hit);
     }
     const diff = differences(entries, known, record.c);
+    // Links that lead out of the folder were copied, and the record does not say what they held at this commit.
+    if (at.length && !(record.i && versionsAt(record, unpack({ v: record.i }), item.commit).length)) {
+      const local = fromLocalClone(item);
+      if (local && local.forms.length > 1 && at.some((v) => v.fp === fingerprint(local.entries)) && local.forms.slice(1).some((f) => fingerprint(f) === fingerprint(entries) && (WINDOWS || execCode(f) === execCode(entries)))) {
+        return { ...res, status: 'unrecorded', detail: 'it holds copies of files from outside its folder that are not in the database; they equal the marketplace copy on this computer', match: label(record, at[0]) };
+      }
+    }
     if (at.length) return { ...res, status: 'changed', detail: `differs from what ${record.r} published at ${at[0].c.slice(0, 7)}`, match: label(record, at[0]), files: diff?.files ?? null, missing: diff?.missing };
     item.near = diff && { files: diff.files, missing: diff.missing };
   } else {
@@ -214,8 +230,8 @@ function checkFolder(item, db, found) {
 
   const local = fromLocalClone(item);
   if (local) {
-    const known = new Set(local.entries.map(fileCode));
-    const m = compare(entries, [{ fp: fingerprint(local.entries), x: execCode(local.entries), c: item.commit }], known, { crlf: true, sub: local.submodules, installs });
+    const known = new Set(local.forms.flat().map(fileCode));
+    const m = compare(entries, local.forms.map((f) => ({ fp: fingerprint(f), x: execCode(f), c: item.commit })), known, { crlf: true, sub: local.submodules, installs });
     if (!m || m.modes) {
       const diff = differences(entries, known, local.entries.length);
       return { ...res, status: 'changed', detail: `differs from commit ${item.commit.slice(0, 7)} in the marketplace copy on this computer`, files: diff.files, missing: diff.missing };

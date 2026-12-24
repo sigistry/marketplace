@@ -60,10 +60,15 @@ for (const r of repos.values()) {
     }
     // Full commit ids for the newest version, 12 digits for the rest: enough to look one up.
     const v = versions.map((w, i) => { const c = i ? w[0].slice(0, 12) : w[0]; return w[5] !== undefined ? [c, ...w.slice(1)] : w[4] ? [c, w[1], w[2], w[3], w[4]] : [c, w[1], w[2], w[3]]; });
+    // The same commits as Claude Code installs them, where links lead out of the folder.
+    const inst = [];
+    for (const w of [...(p.inst ?? []).slice(0, VERSIONS * 2).map((w) => [w.c.slice(0, 12), w.since ? w.since.slice(0, 12) : 0, w.d, w.fp, ...(w.x ? [w.x] : [])]), ...(before?.i ?? [])]) {
+      if (!inst.some((q) => q[3] === w[3] && (q[4] || 0) === (w[4] || 0) && q[0] === w[0])) inst.push(w);
+    }
     let f = p.files && p.files.length <= FILES ? [...new Set(p.files.map((c) => c.slice(0, 4)))].join('') : "";
     if (f && before?.f) { const s = new Set(p.files.map((c) => c.slice(0, 4))); f += (before.f.match(/.{4}/g) ?? []).filter((c) => !s.has(c)).join(''); }
     records.set(key, {
-      r: r.repo, p: p.path, n: p.names, c: p.count, v, ...(f ? { f } : {}), ...(r.log === undefined ? { s: null } : p.signals.length ? { s: p.signals.sort() } : {}),
+      r: r.repo, p: p.path, n: p.names, c: p.count, v, ...(inst.length ? { i: inst } : {}), ...(f ? { f } : {}), ...(r.log === undefined ? { s: null } : p.signals.length ? { s: p.signals.sort() } : {}),
       ...(p.skills.length ? { k: [...new Set(p.skills.map((k) => k[1]))].sort() } : {}), ...(p.sub ? { sub: p.sub } : {}), ...(r.crlf ? { crlf: 1 } : {}),
     });
   }
@@ -78,7 +83,7 @@ for (const [k, rows] of byRepo) {
   const now = repos.get(k)?.log?.match(/.{5}/g) ?? [];
   const seen = new Set(now);
   const h = [...now, ...(oldOrders.get(k)?.match(/.{5}/g) ?? []).filter((c) => !seen.has(c))].slice(0, 2000).join('');
-  if (h && rows.some((r) => within(h, r.v))) shards[parseInt(shardOf(k), 16)].push({ r: rows[0].r, h });
+  if (h && rows.some((r) => within(h, [...r.v, ...(r.i ?? [])]))) shards[parseInt(shardOf(k), 16)].push({ r: rows[0].r, h });
 }
 let bytes = 0;
 shards.forEach((rows, i) => {

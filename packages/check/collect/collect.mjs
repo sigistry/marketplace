@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { commitCode, fingerprint, execCode, fileCode, pathCode } from '../lib/fingerprint.mjs';
+import { installedForm } from '../lib/installed.mjs';
 import { signalsFromFiles, isSignalFile } from '../lib/signals.mjs';
 
 const args = process.argv.slice(2);
@@ -275,6 +276,55 @@ async function collect(t) {
       wanted.push(...p._sig.map((e) => e.id));
     }
 
+    // Links that lead out of a plugin's folder: record what an installed copy holds instead (see lib/installed.mjs).
+    const texts = new Map();
+    const linkTexts = async (list) => {
+      const ids = [...new Set(list.filter((e) => e.link).map((e) => e.id))].filter((id) => !texts.has(id)).slice(0, 5000);
+      for (const [id, b] of await readBlobs(dir, objects, ids)) texts.set(id, b.length < 4096 ? b.toString('utf8') : null);
+    };
+    const forms = (p, all, c, d, at) => {
+      if (!all.some((e) => e.link && (p.path === '' || e.path.startsWith(p.path + '/')))) return true;
+      const plain = fingerprint(under(all, p.path));
+      let self = true;
+      for (const wide of [true, false]) {
+        const f = installedForm(all, p.path, (id) => texts.get(id), { wide });
+        if (!f || !f.entries.length) continue;
+        self &&= f.self;
+        const fp = fingerprint(f.entries);
+        if (fp === plain) continue;
+        const x = execCode(f.entries);
+        const last = (p.inst ??= []).find((v) => v.fp === fp && v.x === x && v.at === at - 1);
+        if (last) { last.since = c; last.d = d; last.at = at; } else p.inst.push({ c, d, fp, x, at });
+        if (p.files && f.entries.length <= 3000) p.files = [...new Set([...p.files, ...f.entries.map(fileCode)])];
+      }
+      return self;
+    };
+    const linked = [];
+    for (const p of plugins) {
+      let any = false;
+      for (const v of p.versions) { const id = await objects.find(log.find(([c]) => c === v.c)[2], p.path); any ||= (await objects.tree(id)).entries.some((e) => e.link); }
+      if (any) linked.push(p);
+    }
+    if (linked.length) {
+      const reach = Math.max(1, Math.min(log.length, Math.floor(3e6 / (entries.length * Math.min(linked.length, 40) + 1))));
+      const roots = [];
+      for (const l of log.slice(0, reach)) roots.push([l, (await objects.tree(l[2])).entries]);
+      await linkTexts(roots.flatMap(([, all]) => all.filter((e) => e.link)));
+      for (const p of linked) {
+        const settled = new Set(); // folder trees whose links never leave the folder: other commits cannot change them
+        for (let i = 0; i < roots.length; i++) {
+          const [[c, d, root], all] = roots[i];
+          const id = await objects.find(root, p.path);
+          if (!id) break;
+          if (settled.has(id)) { for (const v of p.inst ?? []) if (v.tree === id && v.at === i - 1) { v.since = c; v.d = d; v.at = i; } continue; }
+          const before = new Set(p.inst ?? []);
+          if (forms(p, all, c, d, i)) settled.add(id);
+          for (const v of p.inst ?? []) if (!before.has(v)) v.tree = id;
+        }
+        if (p.inst) p.inst = p.inst.slice(0, KEEP * 2);
+      }
+    }
+
     // Commits that marketplaces pin: that is the version people really install.
     for (const pin of (t.pins ?? []).slice(0, 40)) {
       const d = clean(pin.path);
@@ -292,6 +342,11 @@ async function collect(t) {
         if (pin.name && !p.names.includes(pin.name)) p.names.push(pin.name);
         if (!p.versions.some((w) => w.fp === v.fp && w.c === pin.sha)) p.versions.push({ c: pin.sha, d: when, fp: v.fp, x: v.x, pin: 1, ...(out.crlf ? { crlf: await windowsFiles(pin.sha, d, r.entries) } : {}) });
         if (v.files && p.files) p.files = [...new Set([...p.files, ...v.files])];
+        if (r.entries.some((e) => e.link)) {
+          const all = (await objects.tree(root)).entries;
+          await linkTexts(all);
+          forms(p, all, pin.sha, when, -9);
+        }
       } catch (e) { (out.pinErrors ??= []).push(`${pin.sha}: ${e.message}`.slice(0, 200)); }
     }
 
@@ -303,6 +358,7 @@ async function collect(t) {
       const v = pj && json(bodies.get(pj.id) ?? Buffer.alloc(0))?.version;
       if (typeof v === 'string') p.version = v.slice(0, 40);
       delete p._sig;
+      for (const w of p.inst ?? []) { delete w.at; delete w.tree; }
       out.plugins.push(p);
     }
   } catch (e) {

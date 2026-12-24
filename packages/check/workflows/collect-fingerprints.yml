@@ -43,10 +43,11 @@ jobs:
       - name: Record fingerprints
         working-directory: packages/check
         run: |
-          node collect/targets.mjs out/found out/targets.jsonl ../../.claude-plugin/fingerprints
+          node collect/targets.mjs out/found out/queue.jsonl ../../.claude-plugin/fingerprints
+          node collect/probe.mjs out/queue.jsonl out/found/probe.txt --minutes 20 --out out/targets.jsonl
           node collect/collect.mjs out/targets.jsonl out/results.jsonl --jobs 32 --minutes 120
           node collect/build.mjs ../../.claude-plugin/fingerprints out/results.jsonl
-          node --test test/check.test.mjs
+          node --test test/*.test.mjs
       - name: Commit the database
         run: |
           git add .claude-plugin/fingerprints

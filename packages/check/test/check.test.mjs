@@ -268,3 +268,47 @@ test('no file here can open a network connection', () => {
     assert.ok(!/from ['"](node:)?(https?|http2|net|tls|dgram|dns)(\/promises)?['"]|\bfetch\(|WebSocket\(|\bimport\(/.test(t), f);
   }
 });
+
+test('links that lead out of the plugin are copied by Claude Code, and that is not an alarm', { skip: WINDOWS }, async () => {
+  const { installedForm } = await import('../lib/installed.mjs');
+  const r2 = path.join(top, 'linked');
+  write(r2, { 'plugins/p/.claude-plugin/plugin.json': '{"name":"p"}\n', 'plugins/p/own/f.txt': 'own\n', 'shared/sk/SKILL.md': 'hi\n', 'shared/sk/a.txt': 'a\n' });
+  const link = (to, at) => { fs.mkdirSync(path.dirname(path.join(r2, at)), { recursive: true }); fs.symlinkSync(to, path.join(r2, at)); };
+  link('a.txt', 'shared/sk/in'); link('../../../shared/sk', 'plugins/p/skills/out'); link('./../own/./f.txt', 'plugins/p/skills/spelled');
+  link('nowhere', 'plugins/p/skills/broken'); link('/etc/hostname', 'plugins/p/skills/absolute'); link('../../../../x', 'plugins/p/skills/away'); link('../..', 'plugins/p/skills/up');
+  git(top, 'init', '-q', r2); git(r2, 'add', '-A'); git(r2, 'commit', '-qm', 'x');
+  const sha = git(r2, 'rev-parse', 'HEAD');
+  const all = parseLsTree(git(r2, 'ls-tree', '-r', '-z', sha)).entries;
+  const form = installedForm(all, 'plugins/p', (id) => execFileSync('git', ['cat-file', 'blob', id], { cwd: r2, encoding: 'utf8' }));
+
+  // The folder that Claude Code 2.1.358 makes of this commit.
+  const home = path.join(top, 'home linked');
+  const plugins = path.join(home, '.claude/plugins');
+  const dir = path.join(plugins, 'cache/acme/p/1.0.0');
+  write(dir, { '.claude-plugin/plugin.json': '{"name":"p"}\n', 'own/f.txt': 'own\n', 'skills/out/SKILL.md': 'hi\n', 'skills/out/a.txt': 'a\n' });
+  fs.symlinkSync('a.txt', path.join(dir, 'skills/out/in')); fs.symlinkSync('../own/f.txt', path.join(dir, 'skills/spelled')); fs.symlinkSync('nowhere', path.join(dir, 'skills/broken'));
+  assert.equal(fingerprint(form.entries), fingerprint(readFolder(dir).entries));
+  assert.equal(form.self, false);
+
+  write(plugins, {
+    'installed_plugins.json': JSON.stringify({ version: 2, plugins: { 'p@acme': [{ scope: 'user', installPath: dir, version: '1.0.0', gitCommitSha: sha, entryDeclarations: { relativeSource: './plugins/p' } }] } }),
+    'known_marketplaces.json': JSON.stringify({ acme: { source: { source: 'github', repo: 'acme/linked' }, installLocation: path.join(plugins, 'marketplaces/acme') } }),
+  });
+  const plain = parseLsTree(git(r2, 'ls-tree', '-r', '-z', `${sha}:plugins/p`)).entries;
+  const rec = { r: 'acme/linked', p: 'plugins/p', n: ['p'], c: plain.length, v: [[sha, 0, '2026-01-01', fingerprint(plain)]], f: [...plain, ...form.entries].map(fileCode).join('') };
+  const status = (record) => {
+    const d = fs.mkdtempSync(path.join(top, 'db-'));
+    for (const f of ['index.json', 'reviewed.json']) fs.copyFileSync(path.join(db, f), path.join(d, f));
+    fs.writeFileSync(path.join(d, `${shardOf('acme/linked')}.jsonl`), JSON.stringify(record) + '\n');
+    return run(home, '--no-save', '--db', d);
+  };
+  const of = (r) => JSON.stringify(r).match(/"status":"(\w+)"/)[1];
+  const full = { ...rec, i: [[sha.slice(0, 12), 0, '2026-01-01', fingerprint(form.entries)]] };
+  assert.equal(of(status(full)), 'recorded');
+  // Without that part of the record, the marketplace copy on the computer explains it, and it is not called a match.
+  git(top, 'clone', '-q', r2, path.join(plugins, 'marketplaces/acme'));
+  assert.equal(of(status(rec)), 'unrecorded');
+  fs.writeFileSync(path.join(dir, 'skills/out/SKILL.md'), 'bad\n');
+  assert.equal(of(status(full)), 'changed');
+  assert.equal(of(status(rec)), 'changed');
+});
