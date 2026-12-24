@@ -57,7 +57,7 @@ for (const r of repos.values()) {
     if (f && before?.f) { const s = new Set(p.files.map((c) => c.slice(0, 5))); f += (before.f.match(/.{5}/g) ?? []).filter((c) => !s.has(c)).join(''); }
     records.set(key, {
       r: r.repo, p: p.path, n: p.names, c: p.count, v, ...(f ? { f } : {}), ...(p.signals.length ? { s: p.signals.sort() } : {}),
-      ...(p.skills.length ? { k: p.skills } : {}), ...(p.sub ? { sub: p.sub } : {}), ...(r.crlf ? { crlf: 1 } : {}),
+      ...(p.skills.length ? { k: [...new Set(p.skills.map((k) => k[1]))].sort() } : {}), ...(p.sub ? { sub: p.sub } : {}), ...(r.crlf ? { crlf: 1 } : {}),
     });
   }
 }
@@ -103,7 +103,7 @@ for (const r of all) for (const s of r.s ?? []) signals[s] = (signals[s] ?? 0) +
 const index = {
   format: 1, date: new Date().toISOString().slice(0, 10), plugins: all.length, repositories: new Set(all.map((r) => r.r.toLowerCase())).size,
   distinct: new Set(all.map((r) => r.v[0][3])).size, versions: all.reduce((n, r) => n + r.v.length, 0),
-  skills: new Set(all.flatMap((r) => (r.k ?? []).map((k) => k[1]))).size, reviewed: plugins.length, signals,
+  skills: new Set(all.flatMap((r) => r.k ?? [])).size, reviewed: plugins.length, signals,
   canChange: all.filter((r) => (r.s ?? []).some((s) => s !== 'pinned-package')).length,
 };
 fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(index, null, 1) + '\n');

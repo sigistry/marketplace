@@ -8,7 +8,7 @@
  *   v  versions, newest first: [commit, first commit with the same files or 0, date, fingerprint, executable code]
  *   f  5-character codes of every file in the recorded versions, joined (left out for very large plugins)
  *   s  what can fetch code later (codes in signals.mjs)
- *   k  skills: [folder, fingerprint]
+ *   k  fingerprints of the skill folders inside the newest version
  *   sub  folders that are git submodules, whose files are not recorded
  *   crlf  1 when the repository asks for Windows line endings on every system
  */

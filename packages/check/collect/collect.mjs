@@ -5,7 +5,7 @@
  * Reads git data only. Nothing from a repository is run, and no working copy is
  * ever written: files are read as git objects.
  *
- * Usage: node collect.mjs <targets.jsonl> <results.jsonl> [--jobs 16] [--depth 40] [--minutes N]
+ * Usage: node collect.mjs <targets.jsonl> <results.jsonl> [--jobs 16] [--depth 40] [--minutes N] [--part I --parts N]
  *   targets: {"repo":"owner/name"} or {"url":"https://...git"}, optional "pins":[{"sha","path"}]
  * Repositories already present in results are skipped, so a run can be resumed.
  */
@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { fingerprint, execCode, fileCode, parseLsTree } from '../lib/fingerprint.mjs';
+import { fingerprint, execCode, fileCode } from '../lib/fingerprint.mjs';
 import { signalsFromFiles, isSignalFile } from '../lib/signals.mjs';
 
 const args = process.argv.slice(2);
@@ -21,6 +21,8 @@ const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : Num
 const JOBS = opt('jobs', 16);
 const DEPTH = opt('depth', 40);
 const MINUTES = opt('minutes', 0);
+const PART = opt('part', 0); // with --parts N, take every Nth repository, so several can run side by side
+const PARTS = opt('parts', 1);
 const [targetsFile, resultsFile] = args;
 const MAX_FILES = 20000;
 const KEEP = 20;
@@ -30,7 +32,7 @@ const env = {
   GIT_ASKPASS: 'true', GIT_NO_REPLACE_OBJECTS: '1',
 };
 const SAFE = ['-c', 'core.hooksPath=/dev/null', '-c', 'protocol.file.allow=never', '-c', 'protocol.ext.allow=never',
-  '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', '-c', 'transfer.fsckObjects=false'];
+  '-c', 'core.fsync=none', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', '-c', 'transfer.fsckObjects=false'];
 
 function git(dir, a, { input, timeout = 120000, binary } = {}) {
   return new Promise((ok, no) => {
@@ -53,22 +55,99 @@ function git(dir, a, { input, timeout = 120000, binary } = {}) {
   });
 }
 
+/** One long-lived git process that hands out objects: starting git for each would dominate the run. */
+class Objects {
+  constructor(dir) {
+    this.child = spawn('git', [...SAFE, 'cat-file', '--batch'], { cwd: dir, env: { ...env, GIT_NO_LAZY_FETCH: '1' }, stdio: ['pipe', 'pipe', 'ignore'] });
+    this.wait = [];
+    this.parts = [];
+    this.size = 0;
+    this.need = 0;
+    this.flat = new Map();
+    this.child.stdin.on('error', () => {});
+    this.child.stdout.on('data', (d) => { this.parts.push(d); this.size += d.length; if (this.size >= this.need) this.read(); });
+    this.child.on('error', () => this.end());
+    this.child.on('close', () => this.end());
+    this.timer = setTimeout(() => this.child.kill('SIGKILL'), 300000);
+  }
+  end() { clearTimeout(this.timer); this.dead = true; for (const w of this.wait.splice(0)) w(null); }
+  close() { this.child.kill('SIGKILL'); }
+  read() {
+    let buf = Buffer.concat(this.parts);
+    this.need = 0;
+    while (buf.length) {
+      const nl = buf.indexOf(10);
+      if (nl < 0) break;
+      const [, type, size] = buf.subarray(0, nl).toString().split(' ');
+      if (type === 'missing' || size === undefined) { buf = buf.subarray(nl + 1); this.wait.shift()?.(null); continue; }
+      const end = nl + 1 + Number(size);
+      if (buf.length < end + 1) { this.need = end + 1; break; }
+      this.wait.shift()?.({ type, body: buf.subarray(nl + 1, end) });
+      buf = buf.subarray(end + 1);
+    }
+    this.parts = buf.length ? [buf] : [];
+    this.size = buf.length;
+  }
+  get(id) {
+    if (this.dead) return Promise.resolve(null);
+    return new Promise((ok) => { this.wait.push(ok); this.child.stdin.write(id + '\n'); });
+  }
+  /** The rows of one tree object. */
+  async rows(id) {
+    const o = await this.get(id);
+    if (o?.type !== 'tree') throw new Error(`tree ${id} is missing`);
+    const rows = [];
+    for (let i = 0; i < o.body.length;) {
+      const sp = o.body.indexOf(32, i);
+      const z = o.body.indexOf(0, sp);
+      rows.push({ mode: o.body.toString('latin1', i, sp), name: o.body.toString('utf8', sp + 1, z), id: o.body.toString('hex', z + 1, z + 21) });
+      i = z + 21;
+    }
+    return rows;
+  }
+  /** Everything under a tree, as `git ls-tree -r` lists it. Shared subfolders are read once. */
+  tree(id) {
+    if (!this.flat.has(id)) this.flat.set(id, this.walk(id));
+    return this.flat.get(id);
+  }
+  async walk(id) {
+    const entries = [];
+    const submodules = [];
+    const rows = await this.rows(id);
+    const below = await Promise.all(rows.map((r) => (r.mode === '40000' ? this.tree(r.id) : null)));
+    rows.forEach((r, i) => {
+      const name = r.name.normalize('NFC');
+      if (below[i]) {
+        for (const e of below[i].entries) entries.push({ ...e, path: `${name}/${e.path}` });
+        for (const p of below[i].submodules) submodules.push(`${name}/${p}`);
+      } else if (r.mode === '160000') submodules.push(name);
+      else entries.push({ path: name, id: r.id, link: r.mode === '120000', exec: r.mode === '100755' });
+    });
+    if (entries.length > 150000) throw new Error('too many files');
+    return { entries, submodules };
+  }
+  /** The tree id of a folder inside a root tree, or null. */
+  async find(root, dir) {
+    let id = root;
+    for (const part of dir ? dir.split('/') : []) {
+      this.names ??= new Map();
+      if (!this.names.has(id)) this.names.set(id, this.rows(id));
+      const hit = (await this.names.get(id)).find((r) => r.name === part && r.mode === '40000');
+      if (!hit) return null;
+      id = hit.id;
+    }
+    return id;
+  }
+}
+
 /** Fetch the given blobs in one request, then read them. */
-async function readBlobs(dir, ids) {
+async function readBlobs(dir, objects, ids) {
   ids = [...new Set(ids)];
-  if (!ids.length) return new Map();
+  const map = new Map();
+  if (!ids.length) return map;
   await git(dir, ['-c', 'fetch.negotiationAlgorithm=noop', 'fetch', '-q', '--no-tags', '--no-write-fetch-head',
     '--recurse-submodules=no', '--filter=blob:none', '--stdin', 'origin'], { input: ids.join('\n') + '\n' });
-  const buf = await git(dir, ['cat-file', '--batch'], { input: ids.join('\n') + '\n', binary: true });
-  const map = new Map();
-  let i = 0;
-  while (i < buf.length) {
-    const nl = buf.indexOf(10, i);
-    const [id, type, size] = buf.subarray(i, nl).toString().split(' ');
-    if (type !== 'blob') { i = nl + 1; continue; }
-    map.set(id, buf.subarray(nl + 1, nl + 1 + Number(size)));
-    i = nl + 1 + Number(size) + 1;
-  }
+  await Promise.all(ids.map(async (id) => { const o = await objects.get(id); if (o?.type === 'blob') map.set(id, Buffer.from(o.body)); }));
   return map;
 }
 
@@ -97,21 +176,23 @@ async function collect(t) {
   const url = t.url ?? `https://github.com/${t.repo}`;
   const out = { repo: t.repo ?? t.url, plugins: [], refs: [] };
   const dir = fs.mkdtempSync(path.join(process.env.COLLECT_TMP || os.tmpdir(), 'c-'));
+  let objects;
   try {
-    await git(dir, ['init', '-q', '--bare']);
-    await git(dir, ['remote', 'add', 'origin', url]);
-    await git(dir, ['config', 'remote.origin.promisor', 'true']);
-    await git(dir, ['config', 'remote.origin.partialclonefilter', 'blob:none']);
+    // The same as git init --bare with a blobless remote, without starting git four times.
+    if (/[\s"\\\u0000-\u001f]/.test(url)) throw new Error('unusual address');
+    for (const d of ['objects/info', 'objects/pack', 'refs/heads', 'refs/tags']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'HEAD'), 'ref: refs/heads/none\n');
+    fs.writeFileSync(path.join(dir, 'config'), `[core]\n\trepositoryformatversion = 0\n\tbare = true\n[remote "origin"]\n\turl = ${url}\n\tpromisor = true\n\tpartialclonefilter = blob:none\n`);
     const fetch = (what, depth) => git(dir, ['fetch', '-q', '--no-tags', '--recurse-submodules=no', '--filter=blob:none', `--depth=${depth}`, 'origin', what]);
     await fetch('HEAD', DEPTH);
-    const log = (await git(dir, ['log', '--first-parent', '--format=%H %cs', 'FETCH_HEAD'])).trim().split('\n').map((l) => l.split(' '));
+    const log = (await git(dir, ['log', '--first-parent', '--format=%H %cs %T', 'FETCH_HEAD'])).trim().split('\n').map((l) => l.split(' '));
     out.head = log[0][0];
-    const { entries, submodules } = parseLsTree(await git(dir, ['ls-tree', '-r', '-z', out.head]));
-    if (entries.length > 150000) throw new Error('too many files');
+    objects = new Objects(dir);
+    const { entries, submodules } = await objects.tree(log[0][2]);
 
     const manifests = entries.filter((e) => /(^|\/)\.claude-plugin\/(plugin|marketplace)\.json$/.test(e.path) && !e.link).slice(0, 3000);
     const attrs = entries.filter((e) => /(^|\/)\.gitattributes$/.test(e.path) && !e.link).slice(0, 50);
-    const blobs = await readBlobs(dir, [...manifests, ...attrs].map((e) => e.id));
+    const blobs = await readBlobs(dir, objects, [...manifests, ...attrs].map((e) => e.id));
     // These repositories have Windows line endings on every system, by their own choice.
     if (attrs.some((e) => /eol=crlf/.test(blobs.get(e.id) ?? ''))) out.crlf = true;
     const found = new Map(); // folder -> { names }
@@ -142,18 +223,6 @@ async function collect(t) {
 
     // Past versions: every first-parent commit where the plugin folder has a new tree.
     const dirs = [...found.keys()];
-    const treeAt = await git(dir, ['cat-file', '--batch-check=%(objectname) %(objecttype)'],
-      { input: log.flatMap(([c]) => dirs.map((d) => `${c}:${d}\n`)).join('') });
-    const rows = treeAt.split('\n');
-    const lsCache = new Map([[out.head, { entries, submodules }]]);
-    const ls = async (c, d) => {
-      if (c === out.head) return describe(entries, d, submodules);
-      const k = `${c}:${d}`;
-      if (!lsCache.has(k)) lsCache.set(k, parseLsTree(await git(dir, ['ls-tree', '-r', '-z', d ? `${c}:${d}` : c])));
-      const r = lsCache.get(k);
-      lsCache.delete(k);
-      return describe(r.entries, '', r.submodules);
-    };
     const wanted = [];
     const plugins = [];
     for (let di = 0; di < dirs.length; di++) {
@@ -166,14 +235,14 @@ async function collect(t) {
       let prev = null;
       const spans = [];
       for (let ci = 0; ci < log.length; ci++) {
-        const [id, type] = (rows[ci * dirs.length + di] || '').split(' ');
-        if (type !== 'tree') break;
+        const id = await objects.find(log[ci][2], d);
+        if (!id) break;
         if (id === prev) spans[spans.length - 1].first = ci;
-        else { if (spans.length === KEEP) break; spans.push({ ci, first: ci }); prev = id; }
+        else { if (spans.length === KEEP) break; spans.push({ ci, first: ci, id }); prev = id; }
       }
       const limit = dirs.length > 60 ? 4 : now.n > 2000 ? 3 : KEEP;
       for (const s of spans.slice(0, limit)) {
-        const v = s.ci === 0 ? now : await ls(log[s.ci][0], d);
+        const v = s.ci === 0 ? now : await objects.tree(s.id).then((t) => ({ fp: fingerprint(t.entries), x: execCode(t.entries) }));
         p.versions.push({ c: log[s.ci][0], ...(s.first !== s.ci ? { since: log[s.first][0] } : {}), d: log[s.first][1], fp: v.fp, x: v.x });
       }
       plugins.push(p);
@@ -189,9 +258,11 @@ async function collect(t) {
       try {
         const have = await git(dir, ['cat-file', '-e', `${pin.sha}^{commit}`], { timeout: 20000 }).then(() => true, () => false);
         if (!have) await fetch(pin.sha, 1);
-        const r = parseLsTree(await git(dir, ['ls-tree', '-r', '-z', d ? `${pin.sha}:${d}` : pin.sha]));
+        const [root, when] = (await git(dir, ['log', '-1', '--format=%T %cs', pin.sha])).trim().split(' ');
+        const id = await objects.find(root, d);
+        if (!id) throw new Error(`no folder ${d}`);
+        const r = await objects.tree(id);
         const v = describe(r.entries, '', r.submodules);
-        const when = (await git(dir, ['log', '-1', '--format=%cs', pin.sha])).trim();
         let p = plugins.find((q) => q.path === d);
         if (!p) plugins.push(p = { path: d, names: [], count: v.n, files: v.files, skills: v.skills, versions: [], _sig: [] });
         if (pin.name && !p.names.includes(pin.name)) p.names.push(pin.name);
@@ -200,7 +271,7 @@ async function collect(t) {
       } catch (e) { (out.pinErrors ??= []).push(`${pin.sha}: ${e.message}`.slice(0, 200)); }
     }
 
-    const bodies = await readBlobs(dir, wanted);
+    const bodies = await readBlobs(dir, objects, wanted);
     for (const p of plugins) {
       p.signals = signalsFromFiles(p._sig.map((e) => ({ path: e.path, text: (bodies.get(e.id) ?? '').toString('utf8') }))).map((s) => s.code);
       p.signals = [...new Set(p.signals)];
@@ -213,6 +284,7 @@ async function collect(t) {
   } catch (e) {
     out.error = String(e.message).slice(0, 300);
   } finally {
+    objects?.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
   return out;
@@ -223,6 +295,7 @@ if (fs.existsSync(resultsFile)) {
   for (const l of fs.readFileSync(resultsFile, 'utf8').split('\n')) if (l) seen.add(JSON.parse(l).repo.toLowerCase());
 }
 const queue = fs.readFileSync(targetsFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
+  .filter((t, i) => i % PARTS === PART)
   .filter((t) => { const k = (t.repo ?? t.url).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
 console.log(`${queue.length} repositories to read`);
 const began = Date.now();
@@ -230,7 +303,12 @@ let n = 0, plugins = 0, errors = 0;
 const stream = fs.createWriteStream(resultsFile, { flags: 'a' });
 await Promise.all(Array.from({ length: JOBS }, async () => {
   while (queue.length && !(MINUTES && Date.now() - began > MINUTES * 60000)) {
-    const r = await collect(queue.shift());
+    const t = queue.shift();
+    let r = await collect(t);
+    if (r.error && /packfile|flush|unable to access|early EOF|RPC|stopped|hung up|429|50\d/.test(r.error)) {
+      await new Promise((ok) => setTimeout(ok, 5000));
+      r = await collect(t);
+    }
     stream.write(JSON.stringify(r) + '\n');
     n++; plugins += r.plugins.length; if (r.error) errors++;
     if (n % 200 === 0) console.log(`${n} read, ${plugins} plugins, ${errors} errors, ${queue.length} left, ${Math.round((Date.now() - began) / 1000)}s`);

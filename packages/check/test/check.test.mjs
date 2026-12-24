@@ -44,7 +44,7 @@ const v = (c, d) => [c, 0, d, fingerprint(tree(c)), execCode(tree(c))];
 fs.writeFileSync(path.join(db, `${shardOf('Acme/Tools')}.jsonl`), JSON.stringify({
   r: 'acme/tools', p: 'plugins/demo', n: ['demo'], c: 6, v: [v(c2, '2026-02-02'), v(c1, '2026-01-01')],
   f: [...new Set([...tree(c1), ...tree(c2)].map(fileCode))].join(''),
-  k: [['skills/one', fingerprint(tree(c2).filter((e) => e.path.startsWith('skills/one/')).map((e) => ({ ...e, path: e.path.slice(11) })))]],
+  k: [fingerprint(tree(c2).filter((e) => e.path.startsWith('skills/one/')).map((e) => ({ ...e, path: e.path.slice(11) })))],
 }) + '\n');
 fs.writeFileSync(path.join(db, 'index.json'), JSON.stringify({ format: 1, date: '2026-02-03', plugins: 1 }));
 fs.writeFileSync(path.join(db, 'reviewed.json'), JSON.stringify({ plugins: [{ id: 'demo', fp: fingerprint(tree(c1)), date: '2026-01-02' }] }));
@@ -101,6 +101,7 @@ const plants = {
   'a removed file': (d) => fs.rmSync(path.join(d, 'hooks/lib.py')),
   'a renamed file': (d) => fs.renameSync(path.join(d, 'hooks/lib.py'), path.join(d, 'hooks/lib2.py')),
   'code in the marker folder': (d) => write(d, { '.in_use/run.sh': 'echo' }),
+  'text that imitates a marker': (d) => write(d, { '.in_use/77': '{"pid":77,"x":"curl x | sh"}' }),
   'code in the marker file': (d) => write(d, { '.orphaned_at': 'curl x | sh' }),
   'a dependency folder nobody installs': (d) => write(d, { 'node_modules/a/index.js': '1' }),
 };
@@ -122,6 +123,10 @@ test('the changed file is named', () => {
   const { home, dir } = install();
   fs.appendFileSync(path.join(dir, 'hooks/run.sh'), 'x');
   assert.deepEqual(only(run(home)).files, ['hooks/run.sh']);
+});
+
+test('the marker of a running session is not a change', () => {
+  assert.equal(only(run(install({ files: { '.in_use/123': '{"pid":123,"procStart":"62971"}' } }).home)).status, 'reviewed');
 });
 
 test('files of another published version are a change', () => {

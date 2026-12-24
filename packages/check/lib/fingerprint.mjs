@@ -31,7 +31,9 @@ const line = (e) => `${e.id} ${e.link ? 'l' : 'f'} ${e.path}\n`;
 /** Short code of one file: enough to name what changed, never used as proof. */
 export const fileCode = (e) => sha256(line(e)).slice(0, CODE);
 
-const byPath = (a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path));
+// JavaScript compares UTF-16 units. That is the same order as UTF-8 bytes except with surrogate pairs.
+const byPath = (a, b) => /[\ud800-\udfff]/.test(a.path + b.path) ? Buffer.compare(Buffer.from(a.path), Buffer.from(b.path))
+  : a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
 
 /** entries: [{ path, id, link, exec }] */
 export function fingerprint(entries) {
@@ -63,7 +65,10 @@ export function parseLsTree(out) {
  */
 function isInstallerMarker(rel, stat, file) {
   if (stat.size > 4096 || !stat.isFile()) return false;
-  if (/^\.in_use\/\d+$/.test(rel)) return /^[\s\d]*$|^\{[^]*\}\s*$/.test(fs.readFileSync(file, 'utf8'));
+  if (/^\.in_use\/\d+$/.test(rel)) {
+    const m = fs.readFileSync(file, 'utf8').match(/^\{"pid":(\d+)(?:,"procStart":"[\w :.,+-]{0,64}")?\}\s*$/);
+    return !!m && m[1] === rel.slice(8);
+  }
   if (rel === '.orphaned_at') return /^[\d\s.:TZ+-]*$/.test(fs.readFileSync(file, 'utf8'));
   return false;
 }

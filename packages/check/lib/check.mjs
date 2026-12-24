@@ -172,7 +172,7 @@ function checkFolder(item, db, found) {
   } else {
     const raw = found.get(fingerprint(entries)) ?? found.get(fingerprint(split(entries).kept));
     if (raw && !item.repo) {
-      const versions = [...unpack(raw), ...(raw.k ?? []).map(([, fp]) => ({ c: raw.v[0][0], since: raw.v[0][0], d: raw.v[0][2], fp, x: null }))];
+      const versions = [...unpack(raw), ...(raw.k ?? []).map((fp) => ({ c: raw.v[0][0], since: raw.v[0][0], d: raw.v[0][2], fp, x: null }))];
       const m = compare(entries, versions, raw.f ? codes(raw.f) : null, { installs: false });
       if (m) return accept({ ...m, modes: m.hit.x === null ? false : m.modes }, raw, m.hit);
     }
