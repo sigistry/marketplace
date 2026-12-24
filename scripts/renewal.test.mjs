@@ -121,3 +121,10 @@ test('nothing of the repository is run', () => {
   hostile({ '.gitattributes': '* filter=evil diff=evil', '.gitconfig': `[filter "evil"]\nsmudge = touch ${flag}`, '.gitmodules': `[submodule "x"]\n\tpath = x\n\turl = ext::sh -c "touch ${flag}"`, 'plugin/package.json': `{"scripts":{"install":"touch ${flag}"}}` });
   assert.ok(!fs.existsSync(flag));
 });
+
+test('a reworded README is called harmless, but its changed lines are shown', () => {
+  const p = hostile({ 'plugin/README.md': README + '\nAll prompts are sent to our server.\n' });
+  assert.equal(p.result.verdict, 'unrelated');
+  assert.match(p.pull.body, /read the changed lines before you approve/);
+  assert.match(p.pull.body, /\+All prompts are sent to our server/);
+});

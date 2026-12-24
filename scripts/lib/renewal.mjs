@@ -101,7 +101,7 @@ const rank = (p) => (RANK.findIndex((re) => re.test(p)) + RANK.length + 1) % (RA
 
 /** Text diff of what matters, most important files first, short enough to read in place. */
 function excerpt(gitDir, from, to, result, maxLines = 120, maxChars = 12000) {
-  const files = result.files.filter((f) => f.matters && !NOISE.test(f.path)).map((f) => f.path);
+  const files = result.files.filter((f) => (f.matters || (f.scope === 'plugin' && !/^(.*\/)?\.github\//.test(f.path))) && !NOISE.test(f.path)).map((f) => f.path);
   const blocks = []; // one per file
   for (let r = 0; r <= RANK.length; r++) {
     const group = files.filter((p) => rank(p) === r).slice(0, 200);
@@ -224,6 +224,7 @@ function section(r, repo, alone) {
   if (r.newHome) out.push('', `The author now gives another address for the repository: ${plain(r.newHome)}. This pull request does not change the address in the listing.`);
   if (r.excerpt?.text) {
     const more = r.excerpt.cut ? `\n\n${plural(r.excerpt.cut, 'more line')} in the full comparison.` : '';
+    if (r.verdict === 'unrelated') out.push('', 'Its own documentation was edited. That is not loaded by Claude Code, but read the changed lines before you approve.');
     out.push('', '<details><summary>Changed lines</summary>', '', fence(r.excerpt.text, 'diff') + more, '', '</details>');
   }
   if (ignored.length) {
