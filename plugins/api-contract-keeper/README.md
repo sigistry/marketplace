@@ -183,6 +183,6 @@ MIT
 
 ## Version
 
-1.0.0
+1.0.1
 
 Keep the contract honest, on both sides.

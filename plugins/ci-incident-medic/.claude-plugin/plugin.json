@@ -1,6 +1,6 @@
 {
   "name": "ci-incident-medic",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Triages failing GitHub Actions runs, hardens Dockerfiles, pre-flights Kubernetes manifests before they reach the cluster, and drafts blameless postmortems from incident evidence.",
   "author": {
     "name": "Sigistry CI & Incident Medic",

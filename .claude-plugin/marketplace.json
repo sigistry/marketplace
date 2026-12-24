@@ -9,7 +9,7 @@
     {
       "name": "code-auditor",
       "description": "Comprehensive code auditing and assessment plugin with security, architecture, and performance analysis capabilities",
-      "version": "1.0.2",
+      "version": "2.0.1",
       "author": {
         "name": "Sigistry"
       },
@@ -48,7 +48,7 @@
     {
       "name": "doc-generator",
       "description": "Intelligent documentation automation plugin for generating, maintaining, and syncing code documentation across your entire codebase",
-      "version": "1.0.1",
+      "version": "2.0.1",
       "author": {
         "name": "Sigistry"
       },
@@ -84,7 +84,7 @@
     {
       "name": "legacy-analyzer",
       "description": "Extract and understand business logic from legacy codebases without documentation or handover. Perfect for inherited projects and undocumented systems.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": {
         "name": "Sigistry"
       },
@@ -111,7 +111,7 @@
     {
       "name": "test-generator",
       "description": "Comprehensive test generation and analysis plugin that automates test creation, identifies coverage gaps, and improves test quality across your entire codebase",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": {
         "name": "Sigistry"
       },
@@ -141,7 +141,7 @@
     {
       "name": "data-converter",
       "description": "Powerful data transformation and processing plugin for converting, validating, and manipulating data across various formats",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": {
         "name": "Sigistry"
       },
@@ -169,7 +169,7 @@
     {
       "name": "code-tutor",
       "description": "AI-powered code learning and mentoring system with interactive teaching, code explanations, practice exercises, and educational code reviews",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": {
         "name": "Sigistry"
       },
@@ -199,7 +199,7 @@
     {
       "name": "seo-optimizer",
       "description": "Comprehensive SEO plugin for auditing, optimizing, and reviewing website content, now with AI discoverability: llms.txt generation and validation, AI-crawler access, and answer-engine readiness for ChatGPT, Claude, and Perplexity",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "author": {
         "name": "Sigistry"
       },
@@ -266,7 +266,7 @@
     {
       "name": "plugin-benchmarker",
       "description": "Benchmark Claude Code plugins by validating structure, reviewing skill quality, and comparing with-skill vs without-skill performance with per-file KEEP/TRIM/DELETE recommendations",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": {
         "name": "Sigistry"
       },
@@ -296,7 +296,7 @@
     {
       "name": "release-conductor",
       "description": "Owns everything around the diff: craft Conventional Commits and PR descriptions, recommend the right semver bump by reasoning about behavioral breaking changes, assemble changelogs from messy history, and guide merge-conflict resolution, rebase planning, and git-history archaeology",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": {
         "name": "Sigistry"
       },
@@ -336,7 +336,7 @@
     {
       "name": "ci-incident-medic",
       "description": "Triages failing GitHub Actions runs, hardens Dockerfiles, pre-flights Kubernetes manifests before they reach the cluster, and drafts blameless postmortems from incident evidence",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": {
         "name": "Sigistry"
       },
@@ -379,7 +379,7 @@
     {
       "name": "sql-safety-net",
       "description": "Static, no-database-connection guardrails for schema and query work: rewrites unsafe migrations into zero-downtime expand-contract steps, hunts ORM N+1 queries in your diff, interprets pasted EXPLAIN plans, and flags schema anti-patterns",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": {
         "name": "Sigistry"
       },
@@ -421,7 +421,7 @@
     {
       "name": "a11y-i18n-remediator",
       "description": "Goes past detecting accessibility and localization issues to fixing them: cross-element ARIA and keyboard-focus remediation, color-contrast rewrites, hardcoded-string extraction, ICU MessageFormat correctness, and RTL readiness",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": {
         "name": "Sigistry"
       },
@@ -464,7 +464,7 @@
     {
       "name": "api-contract-keeper",
       "description": "Keeps your API and its spec in sync: detects and fixes OpenAPI/GraphQL spec-vs-code drift, hardens endpoints with request validation, RFC 9457 error envelopes and idempotency, guards against breaking changes, and audits job-queue reliability",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": {
         "name": "Sigistry"
       },
@@ -506,7 +506,7 @@
     {
       "name": "llm-app-hardener",
       "description": "A repo-native toolchain for LLM apps: scaffolds eval suites, red-teams for prompt injection, hardens structured-output reliability, and audits token cost, riding promptfoo/DeepEval/Pydantic rather than replacing them",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": {
         "name": "Sigistry"
       },
@@ -548,7 +548,7 @@
     {
       "name": "codebase-navigator",
       "description": "Gets an unfamiliar repo running locally by diagnosing and fixing broken setup, decodes opaque build systems, and does task-scoped change localization and end-to-end flow tracing, so you're productive on day one",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": {
         "name": "Sigistry"
       },
@@ -588,7 +588,7 @@
     {
       "name": "mcp-server-smith",
       "description": "Scaffold, audit, and harden MCP servers for the MCP 2026-07-28 spec: stateless Streamable HTTP core, OAuth 2.1 / OIDC authorization, versioned extensions, tool design, and a security review that catches confused-deputy, token-passthrough, and prompt-injection risks.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": {
         "name": "Sigistry"
       },
@@ -688,7 +688,7 @@
     {
       "name": "records",
       "description": "Validate FHIR R4 resources, diagnose Implementation Guide projects, explain conformance issues, and generate reviewed CI quality gates.",
-      "version": "0.8.3",
+      "version": "0.8.3+sigistry.1",
       "author": {
         "name": "MedVertical"
       },
@@ -929,7 +929,7 @@
     {
       "name": "slop-check",
       "description": "Catch AI-slop writing tells and rewrite prose to a genuine human voice. Flags cliché clusters, promotional register, formulaic structure, and em-dash or emoji overuse, then suggests fixes. A craft tool for cleaner writing, not a detector-evader.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": {
         "name": "Sigistry"
       },

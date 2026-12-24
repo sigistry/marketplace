@@ -1,6 +1,6 @@
 {
   "name": "codebase-navigator",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Gets an unfamiliar repo running locally by diagnosing and fixing broken setup, decodes opaque build systems, and does task-scoped change localization and end-to-end flow tracing, so you're productive on day one.",
   "author": {
     "name": "Sigistry Codebase Navigator",

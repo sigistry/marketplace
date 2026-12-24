@@ -1,6 +1,6 @@
 {
   "name": "llm-app-hardener",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A repo-native toolchain for LLM apps: scaffolds eval suites, red-teams for prompt injection, hardens structured-output reliability, and audits token cost, riding promptfoo/DeepEval/Pydantic rather than replacing them.",
   "author": {
     "name": "Sigistry LLM App Hardener",

@@ -2,56 +2,116 @@
 /*
  * Drift watchdog for externally-hosted verified plugins.
  *
- * For every plugin in verified.json with hosting "external" and status
- * "verified", compares the repo's current HEAD (git ls-remote) against the
- * pinned, verified commit. If the repo has moved past the pin, flips the
- * status to "stale" (the pinned commit remains verified; what users would
- * install now is not) and records the new HEAD. Never flips stale back to
- * verified: that requires a real re-verification run against a new pin.
+ * For every external plugin in verified.json that is "verified" or already
+ * "stale", compares the repository's current HEAD (git ls-remote) with the
+ * pinned, verified commit. If the repository has moved past the pin, the status
+ * becomes "stale" (the pinned commit remains verified) and the new HEAD is
+ * recorded. Never flips stale back to verified: only a merged renewal does that.
+ *
+ * With --prepare <dir> it also writes one renewal per moved repository: what
+ * changed for the plugin, the checks at the new commit, and the pull request
+ * text. open-renewals.mjs opens them for the owner to approve.
  *
  * Run daily by .github/workflows/verify-drift.yml, which commits the change.
- * Exit 0 always; the file diff is the signal.
+ * Exit 1 only when a renewal could not be prepared, after all others are done.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { analyse, plan } from './lib/renewal.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SELF = fileURLToPath(import.meta.url);
+const ROOT = path.resolve(path.dirname(SELF), '..');
+const REPO = /^[\w.-]+\/[\w.-]+$/;
+const remoteOf = (repo) => `https://github.com/${repo}.git`;
+const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
+
+// Child mode: one repository per process, so that a repository built to be slow
+// can only cost its own renewal.
+if (process.argv[2] === '--one') {
+  const [, , , input, output] = process.argv;
+  const job = readJson(input);
+  fs.writeFileSync(output, JSON.stringify(plan({ ...job, results: analyse(job) }), null, 2));
+  process.exit(0);
+}
+
+const prepareAt = process.argv.indexOf('--prepare');
+const outDir = prepareAt < 0 ? null : path.resolve(process.argv[prepareAt + 1]);
+
 const verifiedPath = path.join(ROOT, '.claude-plugin', 'verified.json');
-
-const data = JSON.parse(fs.readFileSync(verifiedPath, 'utf8'));
+const data = readJson(verifiedPath);
+const entries = new Map(readJson(path.join(ROOT, '.claude-plugin', 'marketplace.json')).plugins.map((p) => [p.name, p]));
+const heads = new Map();
+const moved = new Map();
 let changed = 0;
+let trouble = 0;
 
 for (const [name, info] of Object.entries(data.plugins)) {
-  if (info.hosting !== 'external' || info.status !== 'verified') continue;
-  if (!/^[\w.-]+\/[\w.-]+$/.test(info.repo ?? '')) continue;
-  let head = null;
-  try {
-    head = execSync(`git ls-remote https://github.com/${info.repo}.git HEAD`, {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      encoding: 'utf8',
-      timeout: 60000,
-    })
-      .trim()
-      .split(/\s+/)[0];
-  } catch {
+  if (info.hosting !== 'external' || !['verified', 'stale'].includes(info.status)) continue;
+  if (!REPO.test(info.repo ?? '')) continue;
+  if (!heads.has(info.repo)) {
+    let head = null;
+    try {
+      head = execFileSync('git', ['ls-remote', remoteOf(info.repo), 'HEAD'], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        encoding: 'utf8',
+        timeout: 60000,
+      })
+        .trim()
+        .split(/\s+/)[0];
+    } catch {
+      /* reported below, per plugin */
+    }
+    heads.set(info.repo, /^[0-9a-f]{40}$/.test(head ?? '') ? head : null);
+  }
+  const head = heads.get(info.repo);
+  if (!head) {
     console.log(`SKIP   ${name}: could not reach ${info.repo} (leaving status as-is)`);
     continue;
   }
-  if (head && head !== info.commit) {
+  if (head === info.commit) {
+    console.log(`OK     ${name} @${head.slice(0, 7)}${info.status === 'stale' ? ' (back at the verified commit; the next registry update clears it)' : ''}`);
+    continue;
+  }
+  if (info.status !== 'stale' || info.headCommit !== head) {
     info.status = 'stale';
     info.headCommit = head;
     changed++;
-    console.log(`STALE  ${name}: verified @${info.commit.slice(0, 7)} but ${info.repo} HEAD is now ${head.slice(0, 7)}`);
-  } else {
-    console.log(`OK     ${name}: ${info.repo} HEAD still at verified commit ${info.commit.slice(0, 7)}`);
   }
+  console.log(`STALE  ${name}: verified @${info.commit.slice(0, 7)}, repo HEAD now ${head.slice(0, 7)}`);
+  const entry = entries.get(name);
+  // The marketplace entry decides what people install. If it is already pinned to
+  // the new commit, a merge is waiting for the registry update, not for a renewal.
+  if (!/^[0-9a-f]{40}$/.test(entry?.source?.sha ?? '') || entry.source.sha === head) continue;
+  if (!moved.has(info.repo)) moved.set(info.repo, { repo: info.repo, remote: remoteOf(info.repo), head, members: [] });
+  moved.get(info.repo).members.push({ name, entry });
 }
 
 if (changed > 0) {
   fs.writeFileSync(verifiedPath, JSON.stringify(data, null, 2) + '\n');
-  console.log(`\n${changed} plugin(s) marked stale; verified.json updated.`);
+  console.log(`\n${changed} plugin(s) marked stale -> verified.json updated.`);
 } else {
-  console.log('\nNo drift detected.');
+  console.log('\nNo new drift.');
 }
+
+if (outDir) {
+  fs.mkdirSync(outDir, { recursive: true });
+  for (const job of moved.values()) {
+    const file = path.join(outDir, job.repo.replace('/', '__') + '.json');
+    const input = file + '.input';
+    fs.writeFileSync(input, JSON.stringify(job));
+    try {
+      execFileSync(process.execPath, [SELF, '--one', input, file], { timeout: 300000, stdio: ['ignore', 'inherit', 'inherit'] });
+      console.log(`READY  ${job.repo}: ${readJson(file).pull?.title ?? readJson(file).issue?.title}`);
+    } catch (e) {
+      trouble++;
+      fs.rmSync(file, { force: true });
+      console.log(`::error::Could not prepare the renewal of ${job.repo}: ${e.code ?? e.status ?? 'failed'}`);
+    }
+    fs.rmSync(input, { force: true });
+  }
+  // The open renewals of every other repository are finished business.
+  fs.writeFileSync(path.join(outDir, 'pending.json'), JSON.stringify([...moved.keys()]));
+}
+process.exit(trouble ? 1 : 0);

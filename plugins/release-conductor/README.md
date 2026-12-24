@@ -193,6 +193,6 @@ MIT
 
 ## Version
 
-1.0.0
+1.0.1
 
 Release Conductor handles the chores between "code is written" and "code is shipped", so you can spend your review capacity on the code that matters.

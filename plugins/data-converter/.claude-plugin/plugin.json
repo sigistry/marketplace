@@ -1,6 +1,6 @@
 {
   "name": "data-converter",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Advanced data transformation and processing plugin for JSON, CSV, XML, YAML with powerful querying, filtering, and conversion capabilities",
   "author": {
     "name": "Sigistry Data Converter",

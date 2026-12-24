@@ -179,6 +179,6 @@ MIT
 
 ## Version
 
-1.0.0
+1.0.1
 
 Read less, ship sooner, get from `git clone` to a confident first change on day one.

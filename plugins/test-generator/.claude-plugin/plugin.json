@@ -1,6 +1,6 @@
 {
   "name": "test-generator",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Comprehensive test generation and analysis plugin that automates test creation, identifies coverage gaps, and improves test quality across your entire codebase",
   "author": {
     "name": "Sigistry Test Generator",

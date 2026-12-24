@@ -207,6 +207,6 @@ MIT
 
 ## Version
 
-1.0.0
+1.0.1
 
 Ship schema and query changes with a net under them.

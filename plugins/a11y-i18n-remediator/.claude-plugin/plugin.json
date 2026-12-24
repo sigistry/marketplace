@@ -1,6 +1,6 @@
 {
   "name": "a11y-i18n-remediator",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Goes past detecting accessibility and localization issues to fixing them: cross-element ARIA and keyboard-focus remediation, color-contrast rewrites, hardcoded-string extraction, ICU MessageFormat correctness, and RTL readiness.",
   "author": {
     "name": "Sigistry A11y & i18n Remediator",

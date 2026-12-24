@@ -662,18 +662,27 @@ function verifyExternal(entry, pin) {
 const args = process.argv.slice(2);
 const prMode = args.includes('--pr');
 const ciMode = prMode || args.includes('--ci');
-const target = args.find((a) => !a.startsWith('--'));
+const entryFlag = args.indexOf('--entry');
+const target = args.find((a, i) => !a.startsWith('--') && (entryFlag < 0 || i !== entryFlag + 1));
 
 // ---------------------------------------------------------------------------
 // Standalone mode: verify ANY plugin directory (external authors, pre-submission).
 //   node scripts/verify-plugins.mjs /path/to/your-plugin
 // Same checks the registry runs; exit code 0 = verification-ready (CI-friendly).
+// With --entry <file> the marketplace entry in that JSON file is cross-checked
+// too, and --json prints the result for another script (renew-external.mjs).
 // ---------------------------------------------------------------------------
 if (target) {
   const pluginDir = path.resolve(target);
+  const targetEntry = entryFlag < 0 ? null : JSON.parse(read(path.resolve(args[entryFlag + 1])));
+  if (args.includes('--json')) {
+    const result = runChecks(pluginDir, targetEntry);
+    console.log(JSON.stringify({ methodologyVersion: METHODOLOGY_VERSION, ...result }));
+    process.exit(result.ok ? 0 : 1);
+  }
   console.log(`Sigistry verification (methodology v${METHODOLOGY_VERSION})`);
   console.log(`Plugin: ${pluginDir}\n`);
-  const { ok, checks } = runChecks(pluginDir, null);
+  const { ok, checks } = runChecks(pluginDir, targetEntry);
   for (const c of checks) {
     const tag = c.status === 'pass' ? 'PASS' : c.status === 'n/a' ? ' n/a' : 'FAIL';
     console.log(`${tag}  ${c.title}`);

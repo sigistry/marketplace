@@ -205,6 +205,6 @@ MIT
 
 ## Version
 
-1.0.0
+1.0.1
 
 Fix the accessibility and localization work, don't just flag it.
