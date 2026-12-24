@@ -17,16 +17,19 @@ const short = (sha) => sha.slice(0, 7);
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
 /** Text from other people's repositories, made safe to show in a pull request:
- * no mentions, links, HTML, or line breaks. */
+ * no mentions, links, references to issues, HTML, or line breaks. */
 export function plain(text, max = 300) {
   let s = String(text).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]+/g, ' ').trim();
   if (s.length > max) s = s.slice(0, max - 3) + '...';
   return s
-    .replace(/[\\`*_[\]<>|~#!]/g, '\\$&')
     .replace(/&/g, '&amp;')
-    .replace(/@/g, '@\u2060')
-    .replace(/(https?):\/\//gi, '$1:\u2060//')
-    .replace(/\bwww\./gi, 'www\u2060.');
+    .replace(/</g, '&lt;')
+    .replace(/[\\`*_[\]>|~#!]/g, '\\$&')
+    .replace(/[@#]/g, '$&\u2060')
+    .replace(/:\/\//g, ':\u2060//')
+    .replace(/(mailto|xmpp):/gi, '$1\u2060:')
+    .replace(/(www)\./gi, '$1\u2060.')
+    .replace(/\b(GH)-(?=\d)/gi, '$1\u2060-');
 }
 
 /** A code block no content can break out of. */
@@ -165,8 +168,9 @@ export function analyse({ repo, remote, head, members }) {
 }
 
 const marker = (repo, head) => `<!-- renewal ${repo}@${head} -->`;
-export const readMarker = (body) => body?.match(/<!-- renewal ([\w.-]+\/[\w.-]+)@([0-9a-f]{40}) -->/)?.slice(1) ?? null;
-export const branchFor = (repo) => `renew/${repo.replace('/', '-').toLowerCase()}`;
+/** Only the last line counts: the text above it quotes other people. */
+export const readMarker = (body) => body?.match(/(?:^|\n)<!-- renewal ([\w.-]+\/[\w.-]+)@([0-9a-f]{40}) -->\s*$/)?.slice(1) ?? null;
+export const branchFor = (repo) => `renew/${repo.toLowerCase()}`;
 
 function section(r, repo, alone) {
   const out = [];
@@ -180,7 +184,8 @@ function section(r, repo, alone) {
   } else {
     out.push(`${heading} What is different:`, '');
     const facts = r.facts.length ? r.facts : [{ text: 'Files in its folder changed, with no difference in skills, commands, agents, hooks or servers.' }];
-    out.push(...facts.map((f) => `- ${f.more ? '**Look here:** ' : ''}${plain(f.text, 400)}`));
+    out.push(...facts.slice(0, 25).map((f) => `- ${f.more ? '**Look here:** ' : ''}${plain(f.text, 400)}`));
+    if (facts.length > 25) out.push(`- and ${facts.length - 25} more, see the full comparison`);
   }
   if (r.notes?.length) out.push('', "The author's commit messages say (not checked):", ...r.notes.map((n) => `- ${plain(n, 160)}`));
   if (r.checks.length) {
@@ -218,8 +223,15 @@ export function plan({ repo, head, results }) {
     return n.length > 3 ? `${n.slice(0, 3).join(', ')} and ${n.length - 3} more` : n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0];
   };
   const compareLink = (r) => `[Full comparison](https://github.com/${repo}/compare/${r.from}...${r.to})`;
-  const text = (list, closing) =>
-    [...list.flatMap((r) => [...section(r, repo, list.length === 1), '', compareLink(r), '']), closing, '', marker(repo, head)].join('\n');
+  // GitHub refuses a text over 65536 characters: the diff goes first, then the details.
+  const text = (list, closing) => {
+    const write = (rows) => [...rows.flatMap((r) => [...section(r, repo, rows.length === 1), '', compareLink(r), '']), closing, '', marker(repo, head)].join('\n');
+    const full = write(list);
+    if (full.length < 60000) return full;
+    const small = write(list.map((r) => ({ ...r, excerpt: null, notes: [] })));
+    if (small.length < 60000) return small;
+    return [`${plural(list.length, 'plugin')} changed, too much to list here.`, '', ...list.slice(0, 100).map((r) => `- ${r.name}: ${compareLink(r)}`), '', closing, '', marker(repo, head)].join('\n');
+  };
 
   const out = { repo, head, branch: branchFor(repo), pull: null, issue: null };
   if (ready.length) {

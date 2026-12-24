@@ -88,6 +88,8 @@ function checkManifestIntegrity(pluginDir, entry) {
       const parsed = JSON.parse(read(pj));
       if (entry && parsed.name !== entry.name)
         problems.push(`plugin.json name "${parsed.name}" != marketplace entry "${entry.name}"`);
+      for (const key of ['name', 'version', 'license', 'description'])
+        if (parsed[key] && typeof parsed[key] !== 'string') problems.push(`plugin.json ${key} must be text`);
       if (!parsed.version) problems.push('plugin.json missing version');
       if (!parsed.license) problems.push('plugin.json missing license');
       if (!parsed.description) problems.push('plugin.json missing description');
@@ -893,10 +895,11 @@ if (ciMode) {
       const old = committed.plugins?.[name];
       if (old && shape(old) === shape(fresh)) continue;
       const sameCode = old && old.version === fresh.version && (old.commit ?? null) === (fresh.commit ?? null);
-      // Upstream moved past the pin since the last drift check: nothing the PR did.
+      // Upstream moved past the pin, or back to it, since the last drift check:
+      // nothing the PR did.
       const drifted =
-        sameCode && old.status === 'verified' && fresh.status === 'stale' &&
-        shape({ ...old, status: 'stale' }) === shape(fresh);
+        sameCode && [old.status, fresh.status].every((v) => v === 'verified' || v === 'stale') &&
+        shape({ ...old, status: fresh.status }) === shape(fresh);
       if (prMode && (!sameCode || drifted)) behind.push(name);
       else stale.push(name);
     }

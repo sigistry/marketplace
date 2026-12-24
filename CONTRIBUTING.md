@@ -27,7 +27,7 @@ The rest of this section is the manual route. Use it if your plugin is not on Gi
 The registry has three tiers:
 
 - **Listed**: your plugin stays in your own repository and `marketplace.json` points at it (the Git-URL flow below), with no commit pin. It gets structural validation and human review, and users install it directly from your repo. Listed plugins do not carry the verification badge, because nothing pins what the code is: you could change it at any time after review.
-- **Verified at commit** (externally hosted): your plugin stays in your repository, and your `marketplace.json` entry uses a `git-subdir` source that pins an exact commit `sha` (the [source options](#source-field-options) below). That single `sha` is both what Claude Code installs and what we verify: the verifier clones exactly that commit and runs the full methodology against it. Your badge reads `verified @<short-sha>`, a claim that stays true forever, and a daily drift watchdog flips it to `outdated` the moment your repo HEAD moves past the pin. Re-verify a new version by bumping the `sha` in a PR.
+- **Verified at commit** (externally hosted): your plugin stays in your repository, and your `marketplace.json` entry uses a `git-subdir` source that pins an exact commit `sha` (the [source options](#source-field-options) below). That single `sha` is both what Claude Code installs and what we verify: the verifier clones exactly that commit and runs the full methodology against it. Your badge reads `verified @<short-sha>`, a claim that stays true forever, and a daily check flips it to `outdated` once your repo HEAD moves past the pin. The same check then compares your new commit with the verified one, reruns the eight checks and opens a pull request that the maintainer approves, so you do not have to do anything. See [Updates](#updates).
 - **Verified** (strongest): your plugin is vendored into this repository under `plugins/<your-plugin-name>/` via PR. It must pass the eight-check [verification methodology](https://sigistry.com/verification) (manifest integrity, hook safety, agent tool scopes, command hygiene, skill structure, skill safety, no secrets, documentation) plus a human review of hook and agent code. CI re-verifies on every change, so the badge always describes exactly what users install:
 
 [![Verified by Sigistry](https://sigistry.com/badge/verified.svg)](https://sigistry.com/verification)
@@ -351,15 +351,23 @@ All plugins must use an open source license:
 
 ## Updates
 
-To update an existing plugin:
+What you do depends on where your plugin is hosted. In every case, **raise the version in `plugin.json` when anything but the README changes**. Claude Code skips an update when the version is the same, so people who already installed your plugin would keep the old files.
 
-1. Update your plugin code in your repository
-2. Increment the version in `plugin.json` following semantic versioning
-3. Create a Git tag for the new version (optional but recommended)
-4. Update the version in marketplace.json (submit a PR to this repo)
-5. Include a clear changelog in your PR description
+**Verified at commit (your repository).** Push as usual. Once a day, a check looks for repositories that moved past their pin:
 
-Listed plugins (unpinned Git-URL source) install from your repository's current HEAD, so users get changes as soon as you push. Verified-at-commit plugins are locked to the pinned `sha`: users stay on the reviewed commit until you bump it in a PR here, which re-runs verification against the new revision.
+- Nothing your plugin uses changed: a pull request says so and moves the pin.
+- Something changed: the pull request lists what is different in what the plugin can do, with the result of the checks.
+- A check fails, or the plugin cannot be found: an issue says what is wrong. Push a fix and the next daily check picks it up.
+
+The maintainer approves every renewal; nothing merges by itself. Files outside your plugin's folder count when the plugin uses them, for example through a link, a relative path, a download, or a program built from the same repository. In doubt they count. You can still move the pin yourself in a PR.
+
+**Verified (hosted here under `plugins/`).** Change the files in a PR and raise the version in both `plugins/<name>/.claude-plugin/plugin.json` and the entry in `.claude-plugin/marketplace.json`. CI stops a change that keeps the old version. If another project owns the version numbers, add a suffix such as `1.4.2+sigistry.1`.
+
+```bash
+node scripts/check-version-bumps.mjs --base origin/main
+```
+
+**Listed.** Users install from your repository's current HEAD, so they get changes as soon as you push a new version.
 
 ## Getting Help
 

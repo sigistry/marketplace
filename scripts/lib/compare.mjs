@@ -43,6 +43,26 @@ const uniq = (list) => [...new Set(list)];
 const mentions = (text, name) =>
   new RegExp(`(?<![\\w-])${escapeRe(name)}(?![\\w-]|\\.\\w)`, 'i').test(text);
 
+/** The words of a text, for looking up file names. Everything a path can hold stays together. */
+function wordsOf(text) {
+  const words = new Set();
+  for (const [w] of text.toLowerCase().matchAll(/[\w.@+~-]+/g)) {
+    words.add(w);
+    if (w.endsWith('.')) words.add(w.slice(0, -1));
+  }
+  return words;
+}
+const PLAIN_NAME = /^[\w.@+~-]+$/;
+
+/** Text as a program would see it: JSON escapes and %20 resolved, and very long
+ * lines (minified code) cut so that no pattern can run away. */
+function readable(file, text) {
+  let out = text;
+  if (/\.json$/i.test(file) && text.includes('\\u')) out += '\n' + JSON.stringify(parse(text) ?? '');
+  if (/%[0-9a-f]{2}/i.test(text)) out += '\n' + text.replace(/(?:%[0-9a-f]{2})+/gi, (m) => { try { return decodeURIComponent(m); } catch { return m; } });
+  return out.replace(/[^\n]{1000}/g, '$&\n');
+}
+
 // Files nobody loads or runs: they describe or test the project.
 const isReadme = (p) => /^readme[^/]*$/i.test(basename(p));
 const isDocOrCi = (p) =>
@@ -67,6 +87,7 @@ const FETCHES =
 // from pieces, so no search of the text can prove that it leads elsewhere.
 const ONLINE =
   /\b(urllib|urlopen|httpx|aiohttp|http\.client|ftplib|pycurl|XMLHttpRequest|axios|undici|node-fetch|WebSocket|Net::HTTP|open-uri|HTTParty|Faraday|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|WebClient)\b|\b(import|from)\s+(requests|socket)\b|\brequests\.\w+\s*\(|["'](got|https?-proxy|ky|superagent|request|needle)["']|\/dev\/tcp\/|\bfetch\s*\(|\bhttps?\.(get|request)\b|(?:require\(|from |import )\s*["'](?:node:)?https?["']|\b(curl|wget|aria2c)\b[ "',[\]]+\S|\bgh\b[ "',[\]]+(api|repo|release|gist|extension)|(?<![.\w/-])git["', ]+(?:-\S+["', ]+(?:[^\s"',-]\S*["', ]+)?){0,4}(clone|fetch|pull|archive|submodule|remote|ls-remote)\b|raw\.githubusercontent|api\.github|jsdelivr|unpkg|codeload/i;
+const HARMLESS_BINARY = /\.(png|jpe?g|gif|webp|avif|ico|icns|bmp|pdf|woff2?|ttf|otf|eot|mp[34]|m4a|wav|ogg|webm|mov)$/i;
 const isCode = (p) => /\.(sh|bash|zsh|fish|mjs|cjs|jsx?|tsx?|py|pyw|rb|pl|php|lua|go|rs|ps1|bat|cmd|json|toml|ya?ml)$/i.test(p) || /(^|\/)bin\//.test(p) || !basename(p).includes('.');
 
 // ---------------------------------------------------------------------------
@@ -176,6 +197,15 @@ export function outsideUse(snap, folder, { name, repo }) {
     .map((p) => ({ dir: dirname(dirname(p)), name: parse(snap.read(p) ?? '')?.name }))
     .filter((s) => s.name && s.name !== name && s.dir);
 
+  const index = outside.map((p) => {
+    const low = p.toLowerCase();
+    const stem = low.replace(/\.\w+$/, '');
+    return { p, low, base: basename(low), stem, dotted: stem.replace(/\//g, '.') };
+  });
+  const inDir = new Map();
+  for (const p of outside)
+    for (let d = dirname(p); d; d = dirname(d)) inDir.has(d) ? inDir.get(d).push(p) : inDir.set(d, [p]);
+  const spread = new Set();
   const queue = [];
   const use = (p, reason) => {
     if (used.has(p) || !snap.files[p]) return;
@@ -183,18 +213,27 @@ export function outsideUse(snap, folder, { name, repo }) {
     queue.push(p);
     // Code usually loads its neighbours in ways no pattern catches (imports, globs).
     const dir = dirname(p);
-    if (dir && !/\.(md|txt|png|jpe?g|svg|gif|webp)$/i.test(p))
-      for (const q of outside) if (inside(q, dir) && !isTest(q)) use(q, reason.startsWith('part of') ? reason : `sits next to ${p}, which the plugin uses`);
+    if (dir && !spread.has(dir) && !/\.(md|txt|png|jpe?g|svg|gif|webp)$/i.test(p) && spread.add(dir))
+      for (const q of inDir.get(dir)) if (!isTest(q)) use(q, reason.startsWith('part of') ? reason : `sits next to ${p}, which the plugin uses`);
   };
-  const useTree = (target, reason) => {
+  const useTree = (target, reason, hops = 0) => {
+    // A folder on the way may itself be a link.
+    const parts = target.split('/');
+    for (let i = 1; i <= parts.length && hops < 10; i++) {
+      const at = parts.slice(0, i).join('/');
+      if (snap.files[at]?.mode !== SYMLINK) continue;
+      use(at, reason);
+      const next = join(dirname(at), [(snap.read(at) ?? '').trim(), ...parts.slice(i)].join('/'));
+      if (next !== null && !inside(next, folder)) useTree(next, reason, hops + 1);
+      return;
+    }
     if (snap.files[target]) return use(target, reason);
     if (target === '') broad.push([(p) => !isDocOrCi(p) && !isTest(p), reason]);
-    else for (const p of outside) if (inside(p, target)) use(p, reason);
+    else for (const p of inDir.get(target) ?? []) use(p, reason);
   };
 
   const scan = (file, raw, readme) => {
-    // Very long lines (minified code) are cut so that no pattern can run away.
-    const text = activeText(folder && inside(file, folder) ? relTo(file, folder) : file, raw).replace(/[^\n]{4000}/g, '$&\n');
+    const text = readable(file, activeText(folder && inside(file, folder) ? relTo(file, folder) : file, raw));
     const lines = text.split('\n');
     const from = `mentioned in ${file}`;
 
@@ -209,7 +248,7 @@ export function outsideUse(snap, folder, { name, repo }) {
         );
         return n === name || readme ? runs.test(text) : mentions(text, n);
       });
-      if (hit) for (const p of outside) if (pkg.holds(p)) use(p, `part of the program built from ${pkg.manifest}, which ${file} runs or installs`);
+      if (hit) for (const p of pkg.files ??= outside.filter(pkg.holds)) use(p, `part of the program built from ${pkg.manifest}, which ${file} runs or installs`);
     }
     if (readme) return;
 
@@ -219,8 +258,8 @@ export function outsideUse(snap, folder, { name, repo }) {
     // Relative paths that climb out of the folder.
     const bases = uniq([dirname(file), inside(file, folder) ? folder : dirname(file)]);
     const climbs = [
-      ...[...text.matchAll(/(?:\.{1,2}\/)*\.\.(?:\/[\w@.+~-]+)*\/?/g)].map((m) => m[0]),
-      ...[...text.matchAll(/(["'])\.\.\1(?:\s*[,/+]\s*(["'])[^"'\n]+\2)*/g)].map((m) =>
+      ...[...text.matchAll(/[\w@.+~/-]+/g)].map((m) => m[0].replace(/^\/+/, '')).filter((t) => /(^|\/)\.\.(\/|$)/.test(t)),
+      ...[...text.matchAll(/(["'])\.\.\1(?:\s{0,3}[,/+]\s{0,3}(["'])[^"'\n]{1,200}\2){0,20}/g)].map((m) =>
         [...m[0].matchAll(/["']([^"']+)["']/g)].map((q) => q[1]).join('/')
       ),
     ];
@@ -240,14 +279,19 @@ export function outsideUse(snap, folder, { name, repo }) {
 
     // The file's path, or its distinctive name, written anywhere in the text.
     const lower = text.toLowerCase();
-    for (const p of outside) {
-      if (used.has(p) || ((isManifest || !inside(file, folder)) && (isTest(p) || (isManifest && isDocOrCi(p))))) continue;
-      const base = basename(p);
-      const stem = p.replace(/\.\w+$/, '');
-      if (p.includes('/') && lower.includes(p.toLowerCase())) use(p, from);
-      else if (stem.includes('/') && stem.length > 6 && (mentions(text, stem) || mentions(text, stem.replace(/\//g, '.')))) use(p, from);
-      else if (!GENERIC.has(base.toLowerCase()) && !ownNames.has(base.toLowerCase()) && mentions(text, base)) use(p, from);
-      else if (!inside(file, folder) && dirname(file) !== '' && mentions(text, base.replace(/\.\w+$/, '')) && dirname(p) === dirname(file)) use(p, from);
+    const words = wordsOf(text);
+    const local = inside(file, folder);
+    const has = (name) => (PLAIN_NAME.test(name) ? words.has(name) : lower.includes(name));
+    for (const { p, low, base, stem, dotted } of index) {
+      if (used.has(p) || ((isManifest || !local) && (isTest(p) || (isManifest && isDocOrCi(p))))) continue;
+      const named = has(base);
+      // "scripts/x.sh" is the plugin's own file when it has one by that path.
+      if (!named && !(stem && (has(basename(stem)) || words.has(dotted)))) continue;
+      if (local && snap.files[`${folder}/${p}`]) continue;
+      if (named && low.includes('/') && lower.includes(low)) use(p, from);
+      else if (stem.includes('/') && stem.length > 6 && (words.has(dotted) || lower.includes(stem))) use(p, from);
+      else if (named && !GENERIC.has(base) && !ownNames.has(base)) use(p, from);
+      else if (!local && dirname(file) !== '' && dirname(p) === dirname(file)) use(p, from);
     }
 
     // Links back to the repository itself.
@@ -270,6 +314,8 @@ export function outsideUse(snap, folder, { name, repo }) {
         const tree = rest.match(/^\/(?:tree|blob|raw)\/[^/]+\/([^?#]+)/)?.[1]?.replace(/\/$/, '');
         if (tree && outside.some((p) => inside(p, tree))) return useTree(tree, `${file} links to its folder`);
         if (/^\/(issues|discussions|pulls?|security)\b/.test(rest)) return;
+        if (/^\/(releases|archive|wiki|zipball|tarball|packages|raw|tree|blob)\b|^@/.test(rest) || /githubusercontent|codeload|api\.github|jsdelivr|ghcr\.io/i.test(line))
+          return broad.push([() => true, `${file} points into this repository`]);
         const near = lines.slice(Math.max(0, i - 1), i + 2).join('\n');
         if (FETCHES.test(near)) broad.push([() => true, `${file} tells people or Claude to get this repository`]);
       });
@@ -278,7 +324,8 @@ export function outsideUse(snap, folder, { name, repo }) {
     // Other plugins of the same repository that this one calls or needs.
     for (const s of siblings) {
       const needs = JSON.stringify(manifest.dependencies ?? '').includes(s.name);
-      if (needs || new RegExp(`(?<![\\w-])${escapeRe(s.name)}:[\\w-]`).test(text)) useTree(s.dir, `belongs to ${s.name}, which the plugin calls`);
+      const word = `(?<![\\w-])[\`"'*]{0,2}${escapeRe(s.name)}[\`"'*]{0,2}`;
+      if (needs || new RegExp(`${word}\\s+(plugin|skill|agent|command)\\b|\\b(plugin|skill|agent|command)\\s+${word}(?![\\w-])`, 'i').test(text) || new RegExp(`(?<![\\w-])${escapeRe(s.name)}:[\\w-]`).test(text)) useTree(s.dir, `belongs to ${s.name}, which the plugin calls`);
     }
   };
 
@@ -291,6 +338,9 @@ export function outsideUse(snap, folder, { name, repo }) {
   const start = (p) => {
     const { mode } = snap.files[p];
     const text = snap.read(p);
+    const program = isCode(p) || mode === '100755' || /\.(exe|dll|so|dylib|wasm|jar|pyc|node)$/i.test(p);
+    if (mode !== SUBMODULE && text === null && (program || (inside(p, folder) && !HARMLESS_BINARY.test(p))))
+      broad.push([(q) => !isDocOrCi(q) && !isTest(q), `${p} cannot be read, so it may use anything`]);
     if (mode === SUBMODULE || text === null || (isTest(p) && !inside(p, folder))) return;
     if (mode === SYMLINK) {
       const target = text.startsWith('/') ? null : join(dirname(p), text.trim());
@@ -325,20 +375,24 @@ function catalogueIsInert(before, after, p, name) {
 
 const OTHER_TOOL = /^(\.(cursor|codex|gemini|windsurf|copilot)-plugin\/plugin\.json|\.cursor\/)/;
 
-/** Files in the plugin's folder that nothing loads, unless the plugin itself refers to them. */
+/** Files in the plugin's folder that nothing loads, unless the plugin itself
+ * refers to them. texts: [{ rel, text, words }] of everything it does load. */
 function inertInside(rel, texts) {
-  const root = !rel.includes('/');
-  // Pictures, and manifests for other coding tools: Claude Code reads neither.
-  if (OTHER_TOOL.test(rel) || /\.(svg|png|jpe?g|gif|webp|ico)$/i.test(rel)) {
-    const dir = basename(dirname(rel));
-    return !texts.some((t) => mentions(t, basename(rel)) || (dir && mentions(t, dir)));
-  }
-  if (!((root && isDocOrCi(rel)) || /^\.github\//.test(rel))) return false;
-  const base = basename(rel);
-  if (/^\.github\//.test(rel)) return !texts.some((t) => t.includes(rel) || (!GENERIC.has(base.toLowerCase()) && mentions(t, base)));
-  // "README.md" alone means the user's README; a path to ours means ours.
-  const pointed = new RegExp(`(PLUGIN_ROOT\\}?["']?/|\\.\\./|\\]\\(\\.?/?)${escapeRe(rel)}`, 'i');
-  return !texts.some((t) => pointed.test(t));
+  const picture = OTHER_TOOL.test(rel) || /\.(svg|png|jpe?g|gif|webp|ico)$/i.test(rel);
+  const ci = /^\.github\//.test(rel);
+  if (!picture && !ci && (rel.includes('/') || !isDocOrCi(rel))) return false;
+  const base = basename(rel).toLowerCase();
+  const ext = base.slice(base.lastIndexOf('.'));
+  const dir = dirname(rel).toLowerCase();
+  // In prose, "README.md" alone means the user's README; a path to ours means ours.
+  const pointed = new RegExp(`(PLUGIN_ROOT\\}?["']?/|\\.\\.?/|\\]\\()${escapeRe(rel)}`, 'i');
+  return !texts.some((t) => {
+    const prose = /\.(md|txt)$/i.test(t.rel);
+    if (t.text.toLowerCase().includes(rel.toLowerCase()) && (rel.includes('/') || !prose || pointed.test(t.text))) return true;
+    if (!prose && t.text.includes('*' + ext)) return true;
+    if (picture) return t.words.has(base) || (dir && t.words.has(basename(dir)));
+    return ci && ((!GENERIC.has(base) && t.words.has(base)) || t.text.includes(dir + '/') || t.text.includes(dir));
+  });
 }
 
 /**
@@ -359,15 +413,20 @@ export function compare({ before, after, path, name, repo }) {
 
   const whyBefore = outsideUse(before, was.folder, { name, repo });
   const whyAfter = outsideUse(after, now.folder, { name, repo });
-  const texts = [
+  const loaded = [
     [before, was.folder],
     [after, now.folder],
   ].flatMap(([s, folder]) =>
     Object.keys(s.files)
       .filter((p) => inside(p, folder) && !isDocOrCi(relTo(p, folder)) && !OTHER_TOOL.test(relTo(p, folder)))
-      .map((p) => s.read(p))
-      .filter((t) => t !== null)
+      .map((p) => ({ rel: relTo(p, folder), text: s.read(p) }))
+      .filter((t) => t.text !== null)
+      .map((t) => ({ rel: t.rel, text: readable(t.rel, t.text) }))
+      .map((t) => ({ ...t, words: wordsOf(t.text) }))
   );
+  // Tests count only when something the plugin loads refers to them.
+  const main = loaded.filter((t) => !isTest(t.rel));
+  const texts = main.some((t) => /(tests?|__tests__)\//.test(t.text)) ? loaded : main;
 
   const files = changedPaths.map((p) => {
     const status = !before.files[p] ? 'added' : !after.files[p] ? 'removed' : 'edited';
@@ -420,7 +479,7 @@ function profile(snap, folder) {
   const read = (rel) => snap.read((folder ? folder + '/' : '') + rel);
   const id = (rel) => snap.files[(folder ? folder + '/' : '') + rel]?.id;
   const manifest = parse(read('.claude-plugin/plugin.json') ?? '') ?? {};
-  const parts = { skill: {}, command: {}, agent: {} };
+  const parts = { skill: Object.create(null), command: Object.create(null), agent: Object.create(null) };
   const add = (kind, label, rel) => {
     const fm = frontmatter(read(rel));
     const dir = dirname(rel);
@@ -440,10 +499,10 @@ function profile(snap, folder) {
   const mcpFile = parse(read('.mcp.json') ?? '') ?? {};
   const mcp = { ...inline(mcpFile.mcpServers ?? mcpFile), ...inline(manifest.mcpServers) };
   const hookFile = parse(read('hooks/hooks.json') ?? '') ?? {};
-  const hooks = {};
+  const hooks = Object.create(null);
   for (const [event, rules] of Object.entries({ ...inline(hookFile.hooks), ...inline(manifest.hooks) }))
     hooks[event] = JSON.stringify(rules);
-  const live = own.filter((p) => !isDocOrCi(p) && !/\.svg$/i.test(p)).map((p) => activeText(p, read(p) ?? '')).join('\n').replace(/[^\n]{4000}/g, '$&\n');
+  const live = own.filter((p) => !isDocOrCi(p) && !/\.svg$/i.test(p)).map((p) => activeText(p, read(p) ?? '')).join('\n').replace(/[^\n]{1000}/g, '$&\n');
   return {
     manifest,
     parts,
