@@ -216,6 +216,6 @@ MIT
 
 ## Version
 
-1.0.0
+1.0.1
 
 Grounded in real evidence, blameless by default, get from red pipeline to shipped fix, fast.

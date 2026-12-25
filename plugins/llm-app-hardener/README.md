@@ -199,6 +199,6 @@ MIT
 
 ## Version
 
-1.0.0
+1.0.1
 
 Harden your LLM app where it lives, in the prompts, schemas, and call sites.

@@ -1,6 +1,6 @@
 {
   "name": "seo-optimizer",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Comprehensive SEO plugin for auditing, optimizing, and reviewing website content, now including AI discoverability: llms.txt generation and validation, AI-crawler access, and answer-engine readiness for ChatGPT, Claude, and Perplexity",
   "author": {
     "name": "Sigistry",

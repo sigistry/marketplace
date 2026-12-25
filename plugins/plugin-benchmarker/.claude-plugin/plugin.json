@@ -1,6 +1,6 @@
 {
   "name": "plugin-benchmarker",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Benchmark Claude Code plugins by validating structure, reviewing skill quality, and comparing with-skill vs without-skill performance with per-file KEEP/TRIM/DELETE recommendations",
   "author": {
     "name": "Sigistry",
