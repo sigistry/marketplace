@@ -1947,12 +1947,12 @@
       ]
     },
     "reasoning-toolkit": {
-      "status": "verified",
+      "status": "stale",
       "hosting": "external",
       "repo": "dougkeiller/reasoning-toolkit",
       "commit": "06013fd5ab422a4bf2fd4bfa8358a30e0478ad12",
       "path": "plugin",
-      "headCommit": "06013fd5ab422a4bf2fd4bfa8358a30e0478ad12",
+      "headCommit": "70c1b3730f85ffb5fe2ec0f1d8cb1eed01bab20b",
       "version": "0.3.2",
       "date": "2026-12-25",
       "firstSeen": "2026-12-08",
@@ -2008,12 +2008,12 @@
       ]
     },
     "research-toolkit": {
-      "status": "verified",
+      "status": "stale",
       "hosting": "external",
       "repo": "dougkeiller/research-toolkit",
       "commit": "cc4c1c4f3f2b9d9f14a0cd7323e9a2a44a75a496",
       "path": "plugin",
-      "headCommit": "cc4c1c4f3f2b9d9f14a0cd7323e9a2a44a75a496",
+      "headCommit": "8c5611133948aa23a7bbff3ff6d02119fb28828d",
       "version": "1.4.4",
       "date": "2026-12-25",
       "firstSeen": "2026-12-08",
