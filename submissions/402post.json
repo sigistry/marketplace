@@ -1,0 +1,27 @@
+{
+  "name": "402post",
+  "description": "Find third-party APIs, MCP servers and agent services, and post your own listing on 402post.com.",
+  "version": "1.0.1",
+  "author": {
+    "name": "Georgi Kalchev",
+    "url": "https://402post.com"
+  },
+  "source": {
+    "source": "url",
+    "url": "https://github.com/paranormalen2/402post-skills.git",
+    "ref": "main",
+    "sha": "af6b30746ae5bf478549c604472882643ceacef2"
+  },
+  "category": "api",
+  "homepage": "https://402post.com",
+  "repository": "https://github.com/paranormalen2/402post-skills",
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "api",
+    "x402",
+    "ai-agents",
+    "directory"
+  ],
+  "strict": false
+}
