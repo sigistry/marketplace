@@ -2248,12 +2248,12 @@
       ]
     },
     "rule-audit": {
-      "status": "verified",
+      "status": "stale",
       "hosting": "external",
       "repo": "roli-lpci/rule-audit",
       "commit": "d8ffabf0b185dbaa23c855343ad6f226cc575e71",
       "path": ".",
-      "headCommit": "d8ffabf0b185dbaa23c855343ad6f226cc575e71",
+      "headCommit": "cea938050fc4606489b8284a25d24a7ef35473d6",
       "version": "0.5.0",
       "date": "2026-12-25",
       "firstSeen": "2026-12-13",
